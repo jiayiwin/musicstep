@@ -1,0 +1,231 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>假微信</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#111}canvas{display:block;width:100vw;height:100vh;touch-action:none}#cap{position:fixed;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.72);border-radius:99px;pointer-events:none}#box{position:fixed;inset:20% 10% auto;background:#fff;padding:16px;font:13px sans-serif;white-space:pre-wrap;word-break:break-all;border-radius:8px}</style><div id="cap"></div>
+<script>
+// 假微信。只给官方文档里写着有的接口，用了别的当场记一笔；网页自带的名字全部遮掉。
+// 网址参数决定这台「手机」有多难伺候，可以叠加：
+//   nolighter noscreen  这种混合不报错但颜色不对    noround nodash noimagedata  二维画布少了这个方法
+//   noflip nopremul     传贴图时翻转、预乘不管用      noramp nostate              音量没有渐变、声卡不说自己的状态
+//   mute badaudio deaf  声卡开不起来、解码失败、解码没有回音    old               没有新的读手机信息的接口，系统信息只有老接口
+//   nogl noshader       拿不到 WebGL、着色器编译不过
+//   fussy               声音接口较真：copyToChannel 少给参数、放完的音再叫停，都抛错
+//   noshare noput       分享菜单打不开、putImageData 抛错
+//   crashed halfway     上次一接混响就闪退、上次体检做到一半断了     saving      开着省电模式
+//   bytes rest127       声音探头只会读字节、静音读成 127            zero lag    探头读出来全是零、给的是上一回的数
+//   noear softramp      造不出探头、setTargetAtTime 写了不起作用    half        每秒只有 30 帧
+//   asleep              声卡建好以后睡着，叫了才醒
+//   disk={…}            开机前手机里已经存着的东西，@build 换成这个包的编号
+//   nomenu nosafe       胶囊读出来是 0、没有安全区    pad=1105                    解码器在开头多塞几个采样点
+//   hard = HARD 里列的那些一起来
+const q = new URLSearchParams(location.search);
+const HARD = 'nolighter noscreen noround nodash noimagedata noflip nopremul noramp nostate old nomenu nosafe fussy'.split(' ');
+const no = k => q.has(k) || (q.has('hard') && HARD.includes(k));
+const log = (window.log = { canvases: [], calls: {}, saved: [], errors: [], modals: [], audio: null, decoded: 0, gl: 0 });
+const oops = t => log.errors.push(t);
+// iPhone 的引擎：stack 里只有「函数名@文件:行:列」，没有出错原因
+Error.prepareStackTrace = (e, list) => list.map(f => `${f.getFunctionName() ?? ''}@game.js:${f.getLineNumber()}:${f.getColumnNumber()}`).join('\n');
+addEventListener('error', e => oops(e.message));
+addEventListener('unhandledrejection', e => { on.rejection ? on.rejection({ reason: e.reason, promise: e.promise }) : oops(String(e.reason?.stack ?? e.reason)); });
+const kill = (o, names) => names.forEach(n => Object.defineProperty(o, n, { value: undefined, configurable: true, writable: true }));
+// 手机上的二维画布：文档没写的方法拿掉；老 X5 内核 fillText 的第四个参数传 undefined 就不画
+const Pen = CanvasRenderingContext2D.prototype;
+kill(Pen, ['isPointInPath', 'isPointInStroke', 'filter', 'letterSpacing', 'fontKerning', 'fontStretch', 'fontVariantCaps', 'textRendering', 'wordSpacing', 'createConicGradient', 'reset', 'getContextAttributes', 'drawFocusIfNeeded', 'isContextLost']);
+if (no('noround')) kill(Pen, ['roundRect']);
+if (no('nodash')) kill(Pen, ['setLineDash', 'getLineDash']);
+if (no('noimagedata')) kill(Pen, ['createImageData']);
+const write = Pen.fillText;
+Pen.fillText = function (...a) { if (a.length > 3 && a[3] === undefined) oops('fillText 的第四个参数是 undefined'); if (a.slice(1).some(v => !Number.isFinite(v))) oops('fillText 的坐标不是数：' + a); return write.apply(this, a); };
+const turn = Pen.arc;
+Pen.arc = function (...a) { if (Math.abs(a[4] - a[3]) > Math.PI * 2 + 1e-9) oops('圆弧超过一圈，有的画布会先取余：' + a); return turn.apply(this, a); };
+if (q.has('noput')) Pen.putImageData = () => { throw Error('putImageData 用不了'); };
+// 画布两条规矩：别开太高（有的安卓会闪退）；刚拿去画过的，这一帧里别改大小（攒到帧末才真的画，就画空了）
+const SIDE = ['width', 'height'].map(k => [k, Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, k)]);
+const lent = new WeakMap(); // 画布 → 最近一次被拿去画，是在第几帧
+let beat = 0;
+const paste = Pen.drawImage;
+Pen.drawImage = function (s, ...a) { lent.set(s, beat); return paste.call(this, s, ...a); };
+const strict = c => SIDE.forEach(([k, d]) => Object.defineProperty(c, k, { configurable: true, get: () => d.get.call(c), set(v) { if (v > 3300) oops(`画布的 ${k} 开到 ${v}`); if (lent.get(c) === beat && v !== d.get.call(c)) oops('画布刚拿去画过就改了大小'); d.set.call(c, v); } }));
+const blend = Object.getOwnPropertyDescriptor(Pen, 'globalCompositeOperation');
+Object.defineProperty(Pen, 'globalCompositeOperation', { configurable: true, get() { return blend.get.call(this); }, set(v) { blend.set.call(this, (v === 'lighter' && no('nolighter')) || (v === 'screen' && no('noscreen')) ? 'source-over' : v); } });
+const font = Object.getOwnPropertyDescriptor(Pen, 'font');
+Object.defineProperty(Pen, 'font', { configurable: true, get() { return font.get.call(this); }, set(v) { if (!/^(bold )?[\d.]+px sans-serif$/.test(v)) oops('字体写法太花：' + v); font.set.call(this, v); } });
+// WebGL1：一个扩展都不给；这几个方法官方说有毛病，用了就记一笔
+const Gl = WebGLRenderingContext.prototype;
+const ext = Gl.getExtension;
+log.lose = () => ext.call(HTMLCanvasElement.prototype.getContext.call(log.screen, 'webgl'), 'WEBGL_lose_context').loseContext(); // 显卡把画面收走，测试用
+Gl.getExtension = () => null;
+Gl.getSupportedExtensions = () => [];
+for (const k of ['detachShader', 'deleteShader']) Gl[k] = () => oops('用了 ' + k);
+const store = Gl.pixelStorei;
+Gl.pixelStorei = function (k, v) { if ((k === this.UNPACK_FLIP_Y_WEBGL && no('noflip')) || (k === this.UNPACK_PREMULTIPLY_ALPHA_WEBGL && no('nopremul'))) v = false; return store.call(this, k, v); };
+// 浏览器很宽容，真机未必：参数是 undefined、位置是空的、数组不是整块的 Float32Array、着色器里有中文，都记一笔
+let target = null; // 正画在哪张帧缓冲上，null 就是屏幕
+let drawn = 0;
+if (q.has('noshader')) { const ask = Gl.getShaderParameter; Gl.getShaderParameter = function (s, k) { return k === this.COMPILE_STATUS ? false : ask.call(this, s, k); }; Gl.getShaderInfoLog = () => "ERROR: 0:31: 'dFdx' : no matching overloaded function found"; }
+for (const k of Object.getOwnPropertyNames(Gl)) {
+  const d = Object.getOwnPropertyDescriptor(Gl, k);
+  if (typeof d.value !== 'function' || k === 'constructor') continue;
+  Gl[k] = function (...a) {
+    if (a.some(v => v === undefined)) oops(`${k} 有个参数是 undefined`);
+    if (/^uniform/.test(k)) {
+      if (!a[0]) oops(k + ' 的位置是空的');
+      const v = a[a.length - 1];
+      if (/v$/.test(k) && !(v instanceof Float32Array && v.byteLength === v.buffer.byteLength)) oops(k + ' 给的不是整块 Float32Array');
+    }
+    if (k === 'shaderSource' && /[^\x00-\x7f]/.test(a[1])) oops('着色器里有中文');
+    if (/^uniform/.test(k) && [...(a[a.length - 1]?.length ? a[a.length - 1] : a.slice(1))].some(Number.isNaN)) oops(k + ' 给了不是数的数');
+    if (k === 'bindFramebuffer') target = a[1];
+    if (k === 'texImage2D' && a[a.length - 1] instanceof HTMLCanvasElement) lent.set(a[a.length - 1], beat);
+    if (/^draw/.test(k) && !target) drawn++;
+    return d.value.apply(this, a);
+  };
+}
+let screens = 0;
+const makeCanvas = () => {
+  const c = document.createElement('canvas');
+  if (!screens++) document.body.prepend(c), (log.screen = c);
+  log.canvases.push(c);
+  strict(c);
+  const g = c.getContext.bind(c);
+  c.getContext = (t, o) => (t === 'webgl2' || (t === 'webgl' && q.has('nogl')) ? null : t === 'webgl' && log.gl++ ? (oops('WebGL 的画布开了第二块'), null) : g(t, o));
+  kill(c, ['addEventListener', 'removeEventListener', 'toBlob', 'style', 'getBoundingClientRect', 'transferControlToOffscreen', 'captureStream']);
+  c.toTempFilePath = o => { const u = c.toDataURL('image/png'); setTimeout(() => o.success?.({ tempFilePath: u, errMsg: 'ok' })); };
+  return c;
+};
+const on = {};
+const reg = k => f => { if (typeof f !== 'function') oops(k + ' 收到的不是函数'); on[k] = f; };
+const disk = {};
+const later = (o, ok, r) => setTimeout(() => (ok ? o.success?.(r ?? { errMsg: 'ok' }) : o.fail?.(r ?? { errMsg: 'fail' })));
+const cap = { width: 87, height: 32, top: innerHeight > 700 ? 51 : 26, right: innerWidth - 7 };
+Object.assign(cap, { left: cap.right - 87, bottom: cap.top + 32 });
+Object.assign(document.querySelector('#cap').style, { left: cap.left + 'px', top: cap.top + 'px', width: cap.width + 'px', height: cap.height + 'px' });
+const NODES = 'createIIRFilter createWaveShaper createConstantSource createOscillator createGain createPeriodicWave createBiquadFilter createBufferSource createChannelMerger createChannelSplitter createDelay createDynamicsCompressor createScriptProcessor createAnalyser createPanner createBuffer decodeAudioData close resume suspend state onstatechange currentTime destination listener sampleRate'.split(' ');
+if (no('noramp')) for (const n of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'setTargetAtTime', 'cancelScheduledValues', 'cancelAndHoldAtTime', 'setValueCurveAtTime']) delete AudioParam.prototype[n];
+if (no('fussy')) {
+  const over = new WeakSet();
+  const [copy, start, stop] = [AudioBuffer.prototype.copyToChannel, AudioBufferSourceNode.prototype.start, AudioScheduledSourceNode.prototype.stop];
+  AudioBuffer.prototype.copyToChannel = function (...a) { if (a.length < 3) throw TypeError('copyToChannel 要三个参数'); return copy.apply(this, a); };
+  AudioBufferSourceNode.prototype.start = function (...a) { this.onended = () => over.add(this); return start.apply(this, a); };
+  AudioScheduledSourceNode.prototype.stop = function (...a) { if (over.has(this)) throw Error('stop 叫在放完的音上'); return stop.apply(this, a); };
+}
+const Ear = AnalyserNode.prototype;
+const [hearFloat, hearByte] = [Ear.getFloatTimeDomainData, Ear.getByteTimeDomainData];
+if (q.has('bytes')) kill(Ear, ['getFloatTimeDomainData']);
+if (q.has('rest127')) Ear.getByteTimeDomainData = function (a) { hearByte.call(this, a); a.forEach((v, i) => v === 128 && (a[i] = 127)); };
+if (q.has('zero')) Ear.getFloatTimeDomainData = a => void a.fill(0);
+if (q.has('lag')) { const had = new WeakMap(); Ear.getFloatTimeDomainData = function (a) { const b = new Float32Array(a.length); hearFloat.call(this, b); a.set(had.get(this) ?? new Float32Array(a.length)); had.set(this, b); }; }
+if (q.has('softramp')) AudioParam.prototype.setTargetAtTime = function () { return this; };
+function createWebAudioContext() {
+  if (q.has('mute')) throw Error('声卡开不起来');
+  const c = new AudioContext({ sampleRate: +(q.get('rate') ?? 48000) });
+  const extra = [];
+  for (let p = c; p && p !== EventTarget.prototype; p = Object.getPrototypeOf(p)) extra.push(...Object.getOwnPropertyNames(p));
+  // 偷听最后送到喇叭的声音，记下听到过的最大音量，测试用
+  const ear = c.createAnalyser();
+  const link = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...r) { if (to === c.destination) link.call(this, ear); return link.call(this, to, ...r); };
+  const wave = new Float32Array(2048);
+  log.peak = 0;
+  setInterval(() => { hearFloat.call(ear, wave); for (const v of wave) if (Math.abs(v) > log.peak) log.peak = Math.abs(v); }, 30);
+  const [decode, wake, sleep] = ['decodeAudioData', 'resume', 'suspend'].map(k => c[k].bind(c));
+  log.real = () => c.constructor && Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get.call(c);
+  kill(c, extra.filter(n => (!NODES.includes(n) || (n === 'createAnalyser' && q.has('noear'))) && n !== 'constructor'));
+  if (q.has('asleep')) sleep();
+  if (no('nostate')) kill(c, ['state']);
+  const quiet = p => (no('nostate') ? void p.catch(() => {}) : p);
+  log.woken = 0; // 游戏叫醒过声卡几次。测试工具自己会让浏览器觉得有人碰过屏幕，所以不能看声卡走没走
+  c.resume = () => (log.woken++, quiet(wake()));
+  c.suspend = () => quiet(sleep());
+  const pad = +(q.get('pad') ?? 0);
+  c.decodeAudioData = (data, ok, bad) => {
+    if (typeof ok !== 'function') oops('decodeAudioData 要传回调');
+    if (q.has('deaf')) return;
+    if (q.has('badaudio')) return void setTimeout(() => bad?.({ errMsg: 'decode fail' }), 5);
+    decode(data).then(b => {
+      log.decoded++;
+      if (!pad) return ok(b);
+      const n = c.createBuffer(b.numberOfChannels, b.length + pad, b.sampleRate);
+      for (let i = 0; i < b.numberOfChannels; i++) n.getChannelData(i).set(b.getChannelData(i), pad);
+      ok(n);
+    }, bad);
+  };
+  return (log.audio = c);
+}
+const win = () => ({ pixelRatio: devicePixelRatio, windowWidth: innerWidth, windowHeight: innerHeight, screenWidth: innerWidth, screenHeight: innerHeight, statusBarHeight: cap.top - 4, ...(!no('nosafe') && { safeArea: { left: 0, right: innerWidth, top: cap.top - 4, bottom: innerHeight - (innerHeight > 700 ? 34 : 0) } }) });
+const device = { brand: 'iPhone', model: 'iPhone 14 Pro<iPhone15,2>', system: 'iOS 17.6.1', platform: 'ios', abi: 'arm64' };
+const base = { SDKVersion: '3.9.1', version: '8.0.56', language: 'zh_CN', theme: 'light' };
+const api = {
+  createCanvas: makeCanvas,
+  createWebAudioContext,
+  getSystemInfoSync: () => ({ ...device, ...base, ...win(), benchmarkLevel: -1 }),
+  getMenuButtonBoundingClientRect: () => (no('nomenu') ? { width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 } : { ...cap }),
+  getStorageSync: k => disk[k] ?? '',
+  setStorageSync: (k, v) => { disk[k] = structuredClone(v); },
+  removeStorageSync: k => { delete disk[k]; },
+  getFileSystemManager: () => ({
+    readFile(o) {
+      if (/^[./]/.test(o.filePath)) oops('包里的文件要从根目录写起：' + o.filePath);
+      fetch('../game/' + o.filePath).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(data => o.success({ data, errMsg: 'ok' }), () => o.fail({ errMsg: 'readFile:fail no such file ' + o.filePath }));
+    },
+  }),
+  showModal: o => { log.modals.push(o.title + '｜' + o.content); if (q.has('show')) { const b = document.createElement('div'); b.id = 'box'; b.textContent = o.title + '\n\n' + o.content; document.body.append(b); } later(o, true, { confirm: true }); },
+  vibrateShort: o => { if (!['heavy', 'medium', 'light'].includes(o.type)) oops('振动没写强度'); log.calls['vibrate ' + o.type] = (log.calls['vibrate ' + o.type] ?? 0) + 1; later(o, true); },
+  showShareImageMenu: o => { log.saved.push(o.path); later(o, !q.has('noshare'), q.has('noshare') && { errMsg: 'showShareImageMenu:fail not supported' }); },
+  triggerGC() {},
+  getBatteryInfo: o => later(o, true, { level: 80, isCharging: false, isLowPowerModeEnabled: q.has('saving') }),
+  setInnerAudioOption: o => { log.option = o; later(o, true); },
+  setKeepScreenOn: o => { log.awake = o.keepScreenOn; later(o, true); },
+  getGamepads: () => [null, null],
+  onTouchStart: reg('touchstart'), onTouchMove: reg('touchmove'), onTouchEnd: reg('touchend'), onTouchCancel: reg('touchcancel'),
+  onShow: reg('show'), onHide: reg('hide'), onError: reg('error'), onMemoryWarning: reg('memory'), onUnhandledRejection: reg('rejection'), onAudioInterruptionEnd: reg('interrupted'),
+  ...(!no('old') && { getWindowInfo: win, getDeviceInfo: () => ({ ...device }), getAppBaseInfo: () => ({ ...base, enableDebug: q.has('debug') }), onKeyDown: reg('keydown'), onKeyUp: reg('keyup') }),
+};
+// 有些接口新版才有，写代码时拿 typeof 问一声是对的，不算错
+const MAY = new Set(['getWindowInfo', 'getDeviceInfo', 'getAppBaseInfo', 'createImageData', 'onKeyDown', 'onKeyUp', 'getGamepads']);
+const wx = new Proxy(api, {
+  get(o, k) { if (typeof k !== 'string') return o[k]; if (!(k in o) && !MAY.has(k)) oops('用了没准备的接口 wx.' + k); log.calls[k] = (log.calls[k] ?? 0) + 1; return o[k]; },
+  set(o, k) { oops('往 wx 上加了 ' + k); return true; },
+});
+for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, e => { e.preventDefault(); const f = l => [...l].map(t => ({ identifier: t.identifier, clientX: t.clientX, clientY: t.clientY, pageX: t.pageX, pageY: t.pageY, force: 0 })); on[t]?.({ touches: f(e.touches), changedTouches: f(e.changedTouches), timeStamp: e.timeStamp }); }, { passive: false });
+window.on = on;
+window.wxDisk = () => disk;
+// 再开一份不受限制的，只用来画对照图
+window.twin = code => {
+  const g = {};
+  const none = {};
+  for (const k of 'onTouchStart onTouchMove onTouchEnd onTouchCancel onShow onHide onError onUnhandledRejection onAudioInterruptionEnd onKeyDown onKeyUp'.split(' ')) none[k] = () => {};
+  new Function('wx', 'GameGlobal', 'requestAnimationFrame', 'setTimeout', code)({ ...api, ...none, createCanvas: () => document.createElement('canvas') }, g, () => 0, () => 0);
+  return g.probe;
+};
+const GameGlobal = (window.GameGlobal = { isIOSHighPerformanceMode: q.has('fast') });
+const OK = new Set('Object Array Math JSON Date Map Set WeakMap WeakSet Promise Symbol Number String Boolean RegExp Error TypeError RangeError ReferenceError SyntaxError Function Reflect Proxy Intl BigInt parseInt parseFloat isNaN isFinite Infinity NaN undefined ArrayBuffer DataView Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array Float32Array Float64Array encodeURIComponent decodeURIComponent encodeURI decodeURI setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame console'.split(' '));
+fetch('../game/game.js').then(r => r.text()).then(code => {
+  // 老手机的引擎没有这几个方法
+  for (const T of [Array, Float32Array, Uint8Array, String, Object.getPrototypeOf(Uint8Array)]) delete T.prototype.at;
+  delete Array.prototype.flatMap;
+  delete String.prototype.replaceAll;
+  for (const k of ['findLast', 'findLastIndex', 'toSorted', 'toReversed', 'with', 'group']) delete Array.prototype[k];
+  for (const k of ['groupBy', 'hasOwn', 'fromEntries']) delete Object[k];
+  const all = new Set();
+  for (let p = window; p; p = Object.getPrototypeOf(p)) for (const n of Object.getOwnPropertyNames(p)) if (/^[A-Za-z_$][\w$]*$/.test(n) && !OK.has(n) && !['wx', 'GameGlobal', 'eval', 'arguments'].includes(n)) all.add(n);
+  const masked = [...all.add('globalThis')].filter(n => !/^(class|new|var|let|const|if|in|do|for|this|enum)$/.test(n));
+  const raf = requestAnimationFrame.bind(window);
+  const t = (log.t = { js: [], start: performance.now() });
+  // 屏幕画布哪一帧没画，有的手机就会黑掉：一帧一帧数
+  let at = 0;
+  log.blank = 0;
+  const each = q.has('half') ? f => raf(() => raf(f)) : raf;
+  const frame = f => each(n => {
+    if (n !== at) (at && !drawn && log.blank++), (at = n), (drawn = 0);
+    const a = performance.now();
+    f(n);
+    beat++;
+    t.js.push(performance.now() - a);
+  });
+  const build = /BUILD = "(.+?)"/.exec(code)[1];
+  if (q.has('disk')) Object.assign(disk, JSON.parse(q.get('disk').split('@build').join(build)));
+  if (q.has('crashed')) disk['duiwei.loop'] = build;
+  if (q.has('halfway')) disk['duiwei.exam'] = JSON.stringify({ build, at: '声音', rows: [['手机', 'iPhone 14 Pro，iOS 17.6.1', 0], ['启动', '从第一行代码到首页画出来 400 毫秒', 1]] });
+  new Function('wx', 'GameGlobal', 'requestAnimationFrame', ...masked, code)(wx, GameGlobal, frame);
+  t.boot = performance.now() - t.start;
+  log.ready = true;
+}).catch(e => oops(String(e.stack ?? e)));
+</script>

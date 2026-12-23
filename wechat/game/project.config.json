@@ -1,0 +1,29 @@
+{
+  "description": "《对位》微信小游戏试跑包",
+  "projectname": "duiwei-trial",
+  "compileType": "game",
+  "libVersion": "latest",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "enhance": false,
+    "postcss": false,
+    "minified": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": false,
+    "ignoreDevUnusedFiles": false,
+    "ignoreUploadUnusedFiles": false,
+    "ignoreCodeQuality": true
+  },
+  "packOptions": {
+    "ignore": [],
+    "include": [
+      {
+        "type": "folder",
+        "value": "snd"
+      }
+    ]
+  },
+  "simulatorType": "wechat",
+  "condition": {}
+}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>《对位》手机版预览</title>
+<style>
+  html,body{margin:0;height:100%;background:#26262c;color:#d9dbe2;font:14px/1.7 "Microsoft YaHei",sans-serif;overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center;gap:36px}
+  #phone{position:relative;flex:none;border-radius:34px;overflow:hidden;box-shadow:0 0 0 9px #0d0d10,0 0 0 11px #4a4a52,0 24px 60px #0009}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+  #cap{position:absolute;box-sizing:border-box;border:1px solid #0002;border-radius:16px;background:#fff9;pointer-events:none;display:flex;align-items:center;justify-content:space-evenly}
+  #cap i{width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 2px #000}
+  #cap i:first-child{width:19px;height:5px;box-shadow:none;border-radius:0;background:radial-gradient(circle,#000 2.4px,#0000 2.8px) 0/33% 100%}
+  aside{width:250px}
+  aside b{color:#fff}
+  #say{position:absolute;inset:0;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:#fff;white-space:pre-wrap;cursor:pointer;text-align:center}
+  #say img{max-width:78%;max-height:70%}
+  @media (max-width:720px){aside{display:none}}
+</style>
+<div id="phone"><div id="cap"><i></i><i></i></div></div>
+<aside>
+  <p><b>这是电脑上的模拟</b>，用来先看看手机版的样子。</p>
+  <p>按住鼠标往上下左右滑，或者按方向键。</p>
+  <p>右上角那个圆角框是微信自己的按钮，手机上也在那里。</p>
+  <p>这里的进度关掉就没了，也不影响网页版的存档。「真机体检」在电脑上跑出来的不算数。</p>
+</aside>
+<script>
+const SND = /*SND*/{};
+const phone = document.querySelector('#phone');
+const H = Math.min(844, innerHeight - 40);
+const W = Math.round(H * 390 / 844);
+Object.assign(phone.style, { width: W + 'px', height: H + 'px' });
+const cap = { width: 87, height: 32, top: 40, right: W - 7, bottom: 72, left: W - 94 };
+for (const k of ['left', 'top', 'width', 'height']) document.querySelector('#cap').style[k] = cap[k] + 'px';
+const say = (t, src) => {
+  const d = Object.assign(document.createElement('div'), { id: 'say' });
+  if (src) d.append(Object.assign(new Image(), { src }));
+  d.append(t);
+  d.onclick = () => d.remove();
+  phone.append(d);
+};
+const on = {};
+const disk = {};
+const later = (o, r) => setTimeout(() => o.success?.(r ?? {}));
+let screens = 0;
+const win = { pixelRatio: Math.max(2, devicePixelRatio), windowWidth: W, windowHeight: H, statusBarHeight: 36, safeArea: { top: 36, bottom: H - 20 } };
+const wx = {
+  createCanvas() {
+    const c = document.createElement('canvas');
+    if (!screens++) phone.prepend(c);
+    c.toTempFilePath = o => later(o, { tempFilePath: c.toDataURL() });
+    return c;
+  },
+  createWebAudioContext: () => new AudioContext(),
+  getWindowInfo: () => win,
+  getMenuButtonBoundingClientRect: () => cap,
+  getDeviceInfo: () => ({ brand: '电脑', model: '预览', system: '浏览器' }),
+  getAppBaseInfo: () => ({ version: '没用到', SDKVersion: '没用到' }),
+  getSystemInfoSync: () => win,
+  getStorageSync: k => disk[k] ?? '',
+  setStorageSync: (k, v) => { disk[k] = v; },
+  removeStorageSync: k => { delete disk[k]; },
+  getFileSystemManager: () => ({
+    readFile: o => (SND[o.filePath] ? later(o, { data: Uint8Array.from(atob(SND[o.filePath]), c => c.charCodeAt(0)).buffer }) : o.fail({ errMsg: '没有这个文件' })),
+  }),
+  showModal: o => say(o.title + '\n\n' + o.content),
+  showShareImageMenu: o => say('手机上会弹出微信的分享菜单，可以发给朋友或存进相册。点一下关掉。', o.path),
+  vibrateShort() {},
+  setKeepScreenOn() {},
+  triggerGC() {},
+  getBatteryInfo: o => later(o, { level: 100, isLowPowerModeEnabled: false }),
+  setInnerAudioOption: o => later(o),
+  getGamepads: () => [],
+};
+for (const k of 'TouchStart TouchMove TouchEnd TouchCancel Show Hide Error UnhandledRejection AudioInterruptionEnd KeyDown KeyUp MemoryWarning'.split(' ')) wx['on' + k] = f => { on[k] = f; };
+// 鼠标当手指
+let held = false;
+const touch = (k, e) => {
+  const b = phone.getBoundingClientRect();
+  on[k]?.({ changedTouches: [{ identifier: 1, clientX: e.clientX - b.left, clientY: e.clientY - b.top }], touches: [] });
+};
+addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') { held = true; touch('TouchStart', e); } });
+addEventListener('pointermove', e => held && touch('TouchMove', e));
+addEventListener('pointerup', e => { if (held) touch('TouchEnd', e); held = false; });
+const key = ({ key, code, repeat }) => ({ key, code, repeat });
+addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.preventDefault(); on.KeyDown?.(key(e)); });
+addEventListener('keyup', e => on.KeyUp?.(key(e)));
+document.addEventListener('visibilitychange', () => on[document.hidden ? 'Hide' : 'Show']?.({}));
+const GameGlobal = {};
+</script>
+<script>/*GAME*/</script>
+</html>

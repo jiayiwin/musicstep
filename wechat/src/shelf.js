@@ -1,0 +1,2 @@
+// 由 tools/notes.mjs 生成：包里有哪些音
+export const SHELF = 'felt67 mute69 mute72 mute64 mute62 felt72 mute74 mute76 mute67 felt76 mute79 mute81 felt62 mute60 mute57 vibe60 mute55 vibe64 vibe69 vibe55 mute52 mute50 bass36 pad60 pad67 felt79 felt60 pad55 pad62 pad64 bass38 pad57 bass40 pad69 bass41 bass43 bass45 mute84 felt64 felt69 vibe67 vibe52 mute48 vibe57 vibe48 mute43 mute45 felt65 vibe50 register roller paper up down tick'.split(' ');

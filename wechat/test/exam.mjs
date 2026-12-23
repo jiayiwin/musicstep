@@ -36,6 +36,9 @@ const QUICK = [
 ];
 const pick = process.argv.slice(2).map(Number);
 const s = await stand();
+const hz = await s.hz();
+const dim = hz < 50; // 屏幕自己就跑不快，「连着走三秒」标红是对的
+if (dim) console.log(`这块屏幕每秒只有 ${hz} 帧，「连着走三秒」标红不算错`);
 let bad = 0;
 const exam = async ({ name, q, size, say = [], red = [], twice, asks }) => {
   const p = await s.phone(q, size);
@@ -78,7 +81,7 @@ const exam = async ({ name, q, size, say = [], red = [], twice, asks }) => {
   await p.until(done, 9000);
   const rows = await p.ev('GameGlobal.probe.G.report');
   const err = await p.errors();
-  const reds = rows.filter(r => r[2] < 0).map(r => r[0]);
+  const reds = rows.filter(r => r[2] < 0 && !(dim && r[0] === '连着走三秒')).map(r => r[0]);
   if (err.length) wrong.push(...err.slice(0, 4));
   if (String(reds) !== String(red)) wrong.push(`标红的是 ${reds}，应该是 ${red}`);
   if (asked.length !== asks) wrong.push(`问了 ${asked.length} 次，应该是 ${asks} 次：${asked.join('｜')}`);

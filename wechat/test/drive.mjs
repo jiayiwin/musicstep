@@ -9,6 +9,14 @@ export async function stand({ args = [] } = {}) {
   const b = await launch({ w: 430, h: 932, gpu: slow !== 'gpu', args: [...FINGER, ...(slow === 'js' ? ['--js-flags=--jitless'] : []), ...args] });
   return {
     close: async () => (await b.close(), srv.close()),
+    // 这块屏幕自己一秒走几帧，和游戏无关：远程桌面常常只有三十帧
+    async hz() {
+      const p = await b.page('about:blank');
+      // 取四十帧间隔的中间值：刚开的页面头几帧特别慢，数一秒走了几帧会偏低
+      const n = await p.ev('new Promise(r=>{const g=[];let a=performance.now();const f=()=>{const t=performance.now();g.push(t-a);a=t;g.length<40?requestAnimationFrame(f):r(Math.round(1000/g.sort((x,y)=>x-y)[20]))};requestAnimationFrame(f)})');
+      await p.close();
+      return n;
+    },
     async phone(q = '', { w = 390, h = 844, dpr = 3 } = {}) {
       const p = await b.page(`${srv.url}test/host.html?${q}`, { w, h, dpr, mobile: true });
       await p.until('window.log&&(log.ready||log.errors.length)', 20000);

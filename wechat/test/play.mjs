@@ -150,7 +150,9 @@ async function broken() {
   const [m, l] = await say('', 'on.error({message:"Cannot read property x of undefined",stack:"at a (https://servicewechat.com/WAGame.js:1:2)"}),on.error({message:"appServiceSDKScriptError"}),0');
   claim('微信自己的错不弹窗，记一笔', !m.length && (await l.ev('GameGlobal.probe.remarks')).filter(t => /微信自己/.test(t)).length === 2, [m, await l.ev('GameGlobal.probe.remarks')]);
   claim('黑屏时控制台里看得出走到哪一步', [/代码跑起来了，WebGL 拿到了/, /量完显卡/, /首页画完了.*颜色 2\d\d,2\d\d,2\d\d/].every(t => l.logs.some(q => t.test(q))), l.logs);
-  const [n, r] = await say('', 'log.lose(),0', 3000);
+  // 问显卡是按帧数数的，屏幕只有三十帧时（远程桌面）要四秒才弹，所以等到弹窗为止，不写死秒数
+  const [, r] = await say('', 'log.lose(),0');
+  const n = await r.until('log.modals.length&&log.modals', 10000).catch(() => []);
   claim('显卡把画面收走了，会弹窗说一声', n.length === 1 && /显卡把画面收走了/.test(first(n[0])), n);
   await r.ev("on.memory({level:15}),0");
   claim('内存告急记一笔，不弹窗', (await r.ev('log.modals')).length === 1 && (await r.ev('GameGlobal.probe.remarks')).includes('内存告急 15'), await r.ev('GameGlobal.probe.remarks'));

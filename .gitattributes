@@ -1,0 +1,9 @@
+# 换行一律 LF，在 Windows 上拉下来也不变
+* text=auto eol=lf
+*.png binary
+*.mp3 binary
+
+# 生成出来的文件，看改动时先折起来
+index.html linguist-generated
+wechat/game/game.js linguist-generated
+wechat/*.html linguist-generated

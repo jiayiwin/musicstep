@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# 微信开发者工具写的个人设置
+project.private.config.json

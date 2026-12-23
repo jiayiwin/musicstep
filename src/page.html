@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="对位：一个人的二重奏。你走一步，回声慢一拍，也走一步；让你们俩同时站上自己的靶子。">
+<title>对位</title>
+<meta name="claude:search" content="一款原创的网页解谜游戏，也是一部作曲机。你按什么键，回声慢一拍也走什么；要让你们俩在同一拍站上各自的靶子。解开一关，你的走法会当成卡农演奏出来，再印成一张双色海报。一共 29 关，键盘、触屏、手柄都能玩，画面是红蓝套印的孔版印刷。类似的叫法：音乐解谜、回声解谜、网格谜题、推箱子式的游戏。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%231b45d6' stroke-width='5'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff4655'/%3E%3C/svg%3E">
+<!--STYLE-->
+</head>
+<body>
+<div id="board" role="application" tabindex="0" aria-label="棋盘"><canvas id="gl" aria-hidden="true"></canvas></div>
+
+<main id="play" class="screen" hidden>
+  <div class="tags" id="tags" aria-hidden="true"></div>
+  <header class="slug" id="slug"><h1 class="nm"><span class="sr" id="p-no"></span><span id="p-name"></span></h1><p class="rule" id="p-rule"></p></header>
+  <p class="note" id="p-note" role="status"></p>
+  <button id="b-dead" class="dead" type="button" hidden></button>
+  <aside class="hint" id="hint" hidden aria-live="polite"><p id="hint-text"></p><div class="row" id="hint-row"></div></aside>
+</main>
+<div class="band" id="band" hidden>
+  <canvas id="strip" aria-hidden="true"></canvas>
+  <div class="lesson" id="lesson" hidden><p id="x-text" role="status"></p><p id="x-do"></p><button id="x-next" type="button" class="big" hidden></button></div>
+  <div class="desk" id="desk">
+    <p class="count" id="p-count"></p>
+    <nav class="tools" aria-label="操作">
+      <button id="b-undo" type="button"><span>退一步</span><kbd>Z</kbd></button>
+      <button id="b-restart" type="button"><span>从头来</span><kbd>R</kbd></button>
+      <button id="b-hint" type="button"><span>提示</span><kbd>H</kbd></button>
+      <button id="b-skip" type="button">跳过练习</button>
+      <button id="b-menu" type="button"><span>菜单</span><kbd>Esc</kbd></button>
+    </nav>
+  </div>
+  <button id="b-next" type="button" class="big" hidden></button>
+  <button id="s-stop" type="button" class="big" hidden>回海报墙</button>
+</div>
+
+<section id="title" class="screen" hidden aria-label="标题">
+  <h1 class="sr">对位</h1>
+  <div class="tags" id="t-who" aria-hidden="true" hidden><span class="who" hidden>你</span><span class="who" hidden>回声</span></div>
+  <div class="under">
+    <p class="tag">一个人的二重奏</p>
+    <p class="lead" id="t-lead"><span><u>你</u>走一步，<u class="it">回声</u>慢一拍，也走一步。</span><span>想办法让你们俩同时站上自己的靶子。</span></p>
+    <div class="row"><button id="t-go" type="button" class="big"></button><button id="t-help" type="button">怎么玩</button><button id="t-wall" type="button">海报墙</button><button id="t-set" type="button">设置</button></div>
+  </div>
+  <p class="foot"><span id="t-foot"></span><span id="t-still" hidden>系统关了动画，这里也少放。<button id="t-lively" type="button">全放出来</button></span></p>
+</section>
+
+<section id="card" class="screen" hidden aria-live="polite"><div class="words"><p id="c-name"></p><p id="c-line"></p></div><p class="foot" id="c-foot"></p></section>
+
+<section id="win" class="screen" hidden aria-label="过关">
+  <div class="sheet"><div id="w-sheet"></div><i id="w-head" hidden></i></div>
+  <div class="side"><h2 id="w-name"></h2><p id="w-stat"></p>
+    <div class="col"><button id="w-next" type="button" class="big">下一关</button><button id="w-extra" type="button" hidden></button><button id="w-wall" type="button" hidden>回海报墙</button><button id="w-play" type="button">再听一遍</button><button id="w-save" type="button">存成图片</button><button id="w-wav" type="button">存成音频</button><button id="w-again" type="button">重玩这关</button></div></div>
+</section>
+
+<section id="suite" class="screen" hidden aria-label="整首曲子"><div class="hang" id="s-hang"></div>
+  <div class="coda" id="s-coda" hidden><p id="s-text"></p><div class="row"><button id="s-title" type="button" class="big">回标题</button><button id="s-again" type="button">再听一遍</button><button id="s-save" type="button">存成图片</button><button id="s-wav" type="button">存成音频</button></div></div>
+</section>
+
+<section id="wall" class="screen" hidden aria-label="海报墙"><header><h2>海报墙</h2><p id="l-sum"></p><p id="l-key"><i class="best"></i>走到最短的</p><button id="l-all" type="button">连起来听</button><button id="l-back" type="button">返回</button></header><div id="l-grid"></div></section>
+
+<div id="menu" class="modal" hidden role="dialog" aria-modal="true" aria-label="设置"><form>
+  <h2 id="m-head">设置</h2>
+  <p id="m-lost" hidden>这个浏览器不让网页存东西，关掉以后进度就没了。</p>
+  <label>音乐<input type="range" id="o-music" min="0" max="1" step=".05"></label>
+  <label>音效<input type="range" id="o-fx" min="0" max="1" step=".05"></label>
+  <label class="chk"><input type="checkbox" id="o-arrows">在棋盘上标出回声的下一步</label>
+  <label class="chk"><input type="checkbox" id="o-clear">看清楚点：不错版，不要网点和底图</label>
+  <label class="chk"><input type="checkbox" id="o-calm">少点动画</label>
+  <label class="chk"><input type="checkbox" id="o-all">打开全部关卡</label>
+  <div class="row"><button type="button" id="m-close" class="big">继续</button><button type="button" id="m-help">怎么玩</button><button type="button" id="m-wall">海报墙</button><button type="button" id="m-title">回标题</button><claude-share hidden><button type="button" id="m-share">分享</button></claude-share></div>
+  <button type="button" id="m-reset">清空存档</button>
+</form></div>
+<div id="help" class="modal" hidden role="dialog" aria-modal="true" aria-label="怎么玩"><div class="book">
+  <h2>怎么玩</h2>
+  <div class="show" aria-hidden="true"><div id="h-board"></div><div id="h-keys" class="both"></div></div>
+  <div class="text">
+    <ol id="h-rules">
+      <li><b>红的是你。</b><span data-by="keys">每按一下方向键算一拍，走一步。不按，谁都不动。</span><span data-by="touch" hidden>手指每滑一下算一拍，走一步。不滑，谁都不动。</span></li>
+      <li><b>蓝环是你的回声。</b><span data-by="keys">你按什么键，它慢一拍也走什么。</span><span data-by="touch" hidden>你往哪滑，它慢一拍也往哪走。</span>圈里的箭头是它的下一步，前面立着一段墙，它就走不动。</li>
+      <li><b>没路的方向也能<span data-by="keys">按</span><span data-by="touch" hidden>滑</span>。</b>你撞着墙不动，可这一下它照样学。你撞的墙，常常就是它走的路。</li>
+      <li><b>你们俩同时站上靶子，就过关。</b>只到一个不算。</li>
+    </ol>
+    <p id="h-now" hidden></p>
+    <div id="h-more" hidden><h3>后来遇到的</h3><ul id="h-known"></ul></div>
+    <p class="keys" data-by="keys"><span><kbd>方向键</kbd>走一步</span><span><kbd>Z</kbd>退一步</span><span><kbd>R</kbd>从头来</span><span><kbd>H</kbd>提示</span><span><kbd>Esc</kbd>菜单</span></p>
+    <p class="keys" data-by="touch" hidden>往哪滑，就往哪走一步。两根手指点一下，退一步。</p>
+    <p class="keys"><span data-by="keys">用鼠标点旁边的格子，也走一步。</span>不限时间，不限步数，随便试。</p>
+  </div>
+  <div class="row"><button type="button" id="h-ok" class="big">知道了</button><button type="button" id="h-try">从头教我一遍</button></div>
+</div></div>
+<section id="no-gl" class="screen" hidden><h1>对位</h1><p>这个浏览器画不出游戏画面。请换一个新版的 Chrome、Edge、Firefox 或 Safari，并确认没有关掉硬件加速。</p></section>
+<p id="toast" role="status" hidden></p>
+<div id="live" class="sr" aria-live="polite"></div>
+<!--SCRIPT-->
+</body>
+</html>

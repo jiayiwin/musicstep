@@ -1,0 +1,1599 @@
+:root {
+  --paper: #f4f7f9;
+  --a: #ff4655;
+  --b: #1b45d6;
+  --fg: #f4f7f9;
+  --ink: #1b1347;
+  --field: #1b45d6;
+  --band: 112px;
+  --lane: 112px;
+  --nx: 36px;
+  --ny: 30px;
+  --nw: 102px;
+  --blend: multiply;
+  /* 字压在底图上时，拿底色描一圈边 */
+  --halo: 0 0 2px var(--field), 0 0 3px var(--field), 0 0 4px var(--field), 0 0 5px var(--field);
+  --sans:
+    'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Source Han Sans SC', 'Noto Sans SC', 'Microsoft YaHei',
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+/* 哪儿都不许两指放大：放大了再进关，按钮全在屏幕外面，缩不回来 */
+html {
+  touch-action: pan-x pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 15px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+#gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#board:focus {
+  outline: none;
+}
+.screen {
+  position: fixed;
+  inset: 0;
+}
+#no-gl {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+}
+[hidden] {
+  display: none !important;
+}
+.leaving .screen,
+.leaving .band {
+  transform: translateY(var(--feed));
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 9px 14px;
+  min-height: 44px;
+  border-radius: 2px;
+  touch-action: manipulation;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+.big {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  padding: 9px 26px;
+  transition: transform 0.12s;
+}
+.big:focus-visible {
+  outline-color: var(--ink);
+}
+.big:active {
+  transform: translateY(2px);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.row button:not(.big),
+.col button:not(.big) {
+  font-weight: 600;
+}
+/* 手指点过以后，悬停的样子会一直留着，所以只给有鼠标的 */
+@media (hover: hover) {
+  .row button:not(.big):hover,
+  .col button:not(.big):hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+    text-decoration-thickness: 2px;
+  }
+  .tools button:hover {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .ch button:not([aria-disabled]):hover {
+    transform: translateY(-4px);
+  }
+  .last:not([aria-disabled]):hover {
+    transform: scale(1.06);
+  }
+}
+kbd {
+  font: 600 11px/1 var(--sans);
+  opacity: 0.72;
+  margin-left: 7px;
+}
+.foot {
+  font-size: 14px;
+}
+
+/* 关卡：上面是海报，号码印在底图上；下面一条是纸，要读的和要按的都在纸上 */
+#play {
+  color: var(--fg);
+  pointer-events: none;
+}
+#play button,
+#play .hint {
+  pointer-events: auto;
+}
+.slug {
+  position: absolute;
+  left: calc(var(--nx) + var(--nw) + 18px);
+  top: calc(var(--ny) - 3px);
+  max-width: calc(100vw - var(--nx) - var(--nw) - 32px);
+}
+.nm {
+  font-size: clamp(20px, 2.1vw, 28px);
+  line-height: 1.2;
+  font-weight: 700;
+}
+.rule {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.rule span {
+  display: block;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rule:not(.new) {
+  text-shadow: var(--halo);
+}
+.rule.new {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 10px;
+  background: var(--fg);
+  color: var(--field);
+  font-weight: 700;
+}
+.note {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--band) + 14px);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  font-size: clamp(15px, 1.4vw, 18px);
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 2px;
+  text-wrap: balance;
+  text-shadow: var(--halo);
+  transition: opacity 0.3s;
+}
+.note:empty {
+  display: none;
+}
+/* 话后面跟着画出来的那个键 */
+.then {
+  white-space: nowrap;
+  margin-left: 3px;
+}
+.note .keycap {
+  width: 32px;
+  height: 28px;
+  margin: 0 0 3px 7px;
+  vertical-align: middle;
+  border-radius: 6px;
+  --deep: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: press 1.6s ease-in-out infinite;
+}
+.note .keycap svg {
+  width: 16px;
+}
+.note .word {
+  width: auto;
+  padding: 0 9px;
+  font-size: 14px;
+}
+.note.now {
+  background: var(--paper);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+@media (min-width: 760px) and (min-height: 481px) {
+  .note:not(.now) {
+    background: var(--field);
+    text-shadow: none;
+  }
+}
+.dead {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--band) + 12px);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 0 0 2px var(--paper);
+  font-weight: 700;
+  white-space: nowrap;
+}
+#play:has(.dead:not([hidden])) .note,
+#play:has(.hint:not([hidden])) .note {
+  opacity: 0;
+}
+.hint {
+  position: absolute;
+  right: clamp(14px, 2.4vw, 36px);
+  top: var(--ny);
+  width: min(350px, calc(100vw - 28px));
+  background: var(--paper);
+  color: var(--ink);
+  padding: 16px 18px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+/* 一行放不下就在标点后面断，不把一两个字甩到第二行 */
+.hint p,
+.note {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#c-line {
+  word-break: keep-all;
+  white-space: pre-line;
+}
+#w-stat {
+  white-space: pre-line;
+}
+/* 窄屏上四个按钮排得进一行 */
+@media (max-width: 480px) {
+  #title .row,
+  #menu .row {
+    gap: 0;
+  }
+  :is(#title, #menu) .row button:not(.big) {
+    padding-inline: 9px;
+  }
+  :is(#title, #menu) .row .big {
+    padding-inline: 20px;
+    margin-right: 6px;
+  }
+}
+.hint p {
+  text-wrap: balance;
+}
+.hint .row {
+  margin-top: 10px;
+}
+.hint .big {
+  padding: 9px 14px;
+}
+.hint button:not(.big) {
+  border: 1.5px solid currentColor;
+}
+#play.quiet .note:not(.won),
+#play.quiet .hint,
+#play.quiet .dead {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--band);
+  color: var(--ink);
+  overflow: hidden;
+  pointer-events: none; /* 除了按钮，手指都落在底下的画布上：拇指多半就在这儿滑 */
+}
+.band:not(.quiet) .desk button,
+#b-next,
+#s-stop {
+  pointer-events: auto;
+}
+#strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  mix-blend-mode: var(--blend);
+}
+.desk {
+  position: absolute;
+  right: clamp(6px, 1.6vw, 24px);
+  top: 0;
+  height: var(--lane);
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 1vw, 16px);
+}
+.count {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  line-height: 1.1;
+  min-width: 2ch;
+}
+.count small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.tools {
+  display: flex;
+}
+.tools button {
+  font-weight: 600;
+  font-size: 14px;
+  padding: 9px 11px;
+  white-space: nowrap;
+}
+/* 练习：底下那条纸不放谱带，拿来说话 */
+.soft #strip,
+.soft :is(#p-count, #b-undo, #b-restart, #b-hint),
+.band:not(.soft) #b-skip {
+  display: none;
+}
+#play.soft .slug {
+  left: var(--nx);
+}
+.lesson {
+  position: absolute;
+  left: var(--nx);
+  right: 210px;
+  top: 0;
+  height: var(--lane);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 2.6vw, 48px);
+  font-size: clamp(16px, 1.55vw, 24px);
+  line-height: 1.5;
+  font-weight: 600;
+}
+.lesson button {
+  pointer-events: auto;
+  flex: none;
+  font-size: inherit;
+}
+/* 过了以后用不着「跳过」，地方让给那两排按键 */
+.passed #b-skip {
+  display: none;
+}
+.passed .lesson {
+  right: 112px;
+}
+#x-text {
+  max-width: 31em;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+#x-do {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+}
+#x-do:empty {
+  display: none;
+}
+/* 画成键帽的方向键：点一下，等于按了 */
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  width: 54px;
+  height: 50px;
+  margin: 0;
+  opacity: 1;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  --deep: 5px; /* 键帽有多厚，按下去就沉多少 */
+  box-shadow: 0 var(--deep) 0 currentColor;
+}
+.keycap svg {
+  width: 26px;
+  fill: currentColor;
+}
+#x-do:not(.both) .keycap {
+  pointer-events: auto;
+  cursor: pointer;
+  animation: press 1.6s ease-in-out infinite;
+}
+/* 两排按键并着摆：你按的，回声走的 */
+.both > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  font-size: 15px;
+}
+.both b {
+  width: 4.6em;
+}
+.both .keycap,
+.both i {
+  width: 30px;
+  height: 26px;
+  border-radius: 5px;
+  box-shadow: none;
+  color: var(--b);
+}
+.both > :first-child .keycap {
+  color: var(--a);
+}
+.both i {
+  text-align: center;
+  font-style: normal;
+}
+.both .keycap svg {
+  width: 15px;
+}
+#x-do.both {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+@media (max-width: 600px) {
+  .both > div {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .both .keycap,
+  .both i {
+    width: 26px;
+    height: 24px;
+  }
+  .passed .big {
+    padding-inline: 16px;
+  }
+}
+@keyframes press {
+  0%,
+  62%,
+  100% {
+    transform: none;
+    box-shadow: 0 var(--deep) 0 currentColor;
+  }
+  76% {
+    transform: translateY(var(--deep));
+    box-shadow: 0 0 0 currentColor;
+  }
+}
+/* 棋盘上的名牌：头顶上的是谁，脚底下的是什么 */
+.tags span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 8px;
+  border-radius: 2px;
+  font-size: clamp(14px, 1.05vw, 20px);
+  line-height: 1.5;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tags .who {
+  translate: -50% calc(-100% - 5px);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--edge);
+}
+.tags .who::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  translate: -50% -1px;
+  border: 5px solid transparent;
+  border-top-color: var(--paper);
+  border-bottom: 0;
+}
+.tags .what {
+  translate: -50% 4px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.tags .side {
+  translate: 9px -50%;
+}
+.tags .side::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  translate: 1px -50%;
+  border: 6px solid transparent;
+  border-right-color: var(--ink);
+  border-left: 0;
+}
+#b-next,
+#s-stop {
+  position: absolute;
+  right: clamp(12px, 2.4vw, 36px);
+  top: calc(var(--lane) / 2);
+  translate: 0 -50%;
+}
+.band.quiet .desk {
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.band.lay {
+  background: var(--paper);
+  z-index: 3;
+}
+@media (max-width: 759px) and (orientation: portrait) {
+  .desk {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    height: 58px;
+    justify-content: space-between;
+    padding: 0 12px 8px;
+  }
+  .lesson {
+    left: 16px;
+    right: 16px;
+    flex-direction: column;
+    gap: 8px;
+    line-height: 1.45;
+  }
+  #x-do:not(.both) .keycap {
+    height: 40px;
+  }
+  .both > div {
+    height: 28px;
+  }
+  /* 过了以后：话占一行，两排按键和按钮并着放 */
+  .passed .lesson {
+    right: 16px;
+    display: grid;
+    grid-template-columns: auto auto;
+    place-content: center;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .passed #x-text {
+    grid-column: 1 / -1;
+  }
+  .soft #b-menu {
+    margin-left: auto;
+  }
+  .soft .tools {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .count {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    font-size: 22px;
+    min-width: 52px;
+    text-align: left;
+  }
+  .nm {
+    font-size: 20px;
+  }
+  .hint {
+    top: auto;
+    bottom: calc(var(--band) + 12px);
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
+}
+/* 矮屏幕：提示框另找地方，把棋盘让出来。竖着拿盖住标题，横着拿盖住谱带 */
+@media (max-width: 759px) and (max-height: 700px) and (orientation: portrait) {
+  .hint {
+    top: 10px;
+    bottom: auto;
+  }
+}
+@media (max-width: 719px) and (min-height: 481px) and (orientation: landscape) {
+  .hint {
+    top: 10px;
+    left: 14px;
+    right: 14px;
+    width: auto;
+  }
+}
+@media (max-width: 759px) and (max-height: 560px) and (orientation: portrait) {
+  .hint {
+    padding: 10px 12px;
+  }
+  .hint .row {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .hint .row button {
+    padding: 9px 8px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  #play:has(.hint:not([hidden])) :is(.note, .dead) {
+    visibility: hidden;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #play {
+    z-index: 1;
+  }
+  /* 说明和提醒跟关名同在左边一栏，棋盘上下都能放到边 */
+  .note,
+  .dead {
+    left: var(--nx);
+    transform: none;
+    bottom: calc(var(--band) + 10px);
+    text-align: left;
+  }
+  .note {
+    max-width: 200px;
+  }
+  .note:not(.now) {
+    padding: 0;
+  }
+  .rule {
+    max-width: 9.2em; /* 折成两行，棋盘能放大 */
+  }
+  .passed .lesson {
+    gap: 16px;
+  }
+  .hint {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    min-height: var(--band);
+    padding: 8px 20px;
+    border-radius: 0;
+  }
+  .hint p {
+    flex: 1;
+  }
+  .hint .row {
+    flex-wrap: nowrap;
+    margin-top: 0;
+  }
+  .hint button {
+    white-space: nowrap;
+  }
+  #play:has(.hint:not([hidden])) ~ .band .desk {
+    visibility: hidden;
+  }
+}
+@media (max-width: 640px) and (max-height: 480px) and (orientation: landscape) {
+  .passed #x-text {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+@media (max-width: 900px) {
+  .tools kbd {
+    display: none;
+  }
+  .tools button {
+    padding: 9px 9px;
+  }
+}
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 9px 18px;
+  font-weight: 600;
+  border-radius: 2px;
+  z-index: 9;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 标题：文字和自绘字形的左边对齐 */
+#title {
+  --s: min(30vw, 42dvh);
+  --t: calc(19dvh + var(--s) + 4.2dvh);
+  pointer-events: none;
+}
+#title > :not(.tags) {
+  position: absolute;
+  left: calc(50% - var(--s) * 1.03);
+}
+#title button {
+  pointer-events: auto;
+}
+/* 白纸上的名牌用深底，才看得出是贴上去的 */
+#title .who {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+  font-size: clamp(12px, 1.2vw, 15px);
+}
+#title .who::after {
+  border-top-color: var(--ink);
+}
+#title .under {
+  top: var(--t);
+  right: 12px;
+}
+#title .tag {
+  font-size: clamp(20px, 2.4vw, 32px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+#title .lead {
+  margin-top: 0.7em;
+  font-size: clamp(16px, 1.45vw, 21px);
+  line-height: 1.55;
+}
+#title .lead span {
+  display: block;
+  text-wrap: balance;
+}
+/* 「你」和「回声」底下各画一道，跟红点、蓝环一个颜色 */
+#title u {
+  text-decoration-color: var(--a);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+}
+#title .it {
+  text-decoration-color: var(--b);
+}
+/* 字印得小的时候，名牌会盖住笔画，就只留那两道线 */
+@media (max-width: 899px), (max-height: 599px) {
+  #t-who {
+    display: none;
+  }
+}
+#title .row {
+  margin: clamp(12px, 2.8dvh, 30px) 0 0 -1px;
+}
+#title .foot {
+  bottom: clamp(16px, 3.4dvh, 36px);
+  font-size: 15px;
+  font-weight: 600;
+}
+#t-foot:not(:empty) {
+  margin-right: 1.6em;
+}
+#t-still {
+  font-weight: 400;
+}
+#t-lively {
+  padding: 8px 4px;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* 弹窗摊开时，底下的字和按钮收起来，免得从弹窗边上露出半截 */
+:is(#title, #play, #band):has(~ .modal:not([hidden]))
+  :is(.under, .foot, .note, .dead, .hint, .slug, .tags, .desk, .lesson) {
+  visibility: hidden;
+}
+@media (max-height: 480px) {
+  #title {
+    --s: min(30vw, 38dvh);
+    --t: calc(19dvh + var(--s) + 2.4dvh);
+  }
+  #title .tag {
+    font-size: 18px;
+  }
+  #title .lead {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  #title .lead span {
+    display: inline;
+  }
+  #title u {
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+  }
+  #title .row {
+    margin-top: 4px;
+  }
+  #title .foot {
+    left: auto;
+    right: clamp(20px, 6vw, 64px);
+    top: 14px;
+    bottom: auto;
+  }
+  #t-still {
+    display: none;
+  }
+}
+@media (max-height: 340px) {
+  #title .tag {
+    display: none;
+  }
+}
+
+#card {
+  --s: min(34vw, 46dvh, 92vw / var(--n, 2));
+  pointer-events: none;
+}
+#card > * {
+  position: absolute;
+  left: calc(50% - var(--s) * (var(--n, 2) / 2 - 0.04));
+}
+#card .words {
+  top: calc(42dvh + var(--s) * 0.6);
+}
+#c-name {
+  font-size: clamp(14px, 1.3vw, 18px);
+  font-weight: 600;
+}
+#c-line {
+  font-size: clamp(20px, 2.6vw, 34px);
+  font-weight: 700;
+  line-height: 1.3;
+  max-width: max(calc(var(--s) * 2), 260px);
+}
+#card .foot {
+  bottom: clamp(20px, 4dvh, 40px);
+}
+@media (max-height: 480px) {
+  #card .foot {
+    left: auto;
+    right: clamp(20px, 6vw, 64px);
+  }
+}
+
+/* 过关：海报 */
+#win {
+  display: grid;
+  grid-template-columns: auto minmax(200px, 280px);
+  justify-content: center;
+  align-items: center;
+  align-content: safe center;
+  gap: clamp(24px, 5vw, 76px);
+  color: var(--fg);
+  padding: 24px;
+  overflow: auto;
+}
+.sheet {
+  position: relative;
+  height: min(88dvh, 76vw);
+  aspect-ratio: 5/7;
+}
+/* 再听一遍的时候，在谱上走 */
+#w-head {
+  position: absolute;
+  top: 63.5%;
+  height: 21.5%;
+  width: 2px;
+  translate: -50% 0;
+  background: var(--ink);
+  mix-blend-mode: var(--blend);
+}
+.sheet canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  box-shadow:
+    0 2px 0 rgb(0 0 0/0.18),
+    0 18px 40px rgb(0 0 0/0.22);
+}
+#win h2 {
+  font-size: clamp(22px, 2.4vw, 32px);
+  line-height: 1.2;
+}
+#w-stat {
+  margin: 6px 0 22px;
+}
+#win h2,
+#w-stat,
+#win .col button:not(.big) {
+  text-shadow: var(--halo);
+}
+#win .big {
+  background: var(--fg);
+  color: var(--field);
+}
+#win .big:focus-visible {
+  outline-color: var(--fg);
+}
+#win .col button:not(.big) {
+  padding-left: 0;
+}
+@media (max-width: 760px) and (max-aspect-ratio: 4/3) {
+  #win {
+    --h: min(62dvh, 122vw);
+    grid-template-columns: max(calc(var(--h) * 5 / 7), 286px);
+    justify-items: start;
+    gap: 14px;
+    padding: 14px;
+  }
+  .sheet {
+    height: var(--h);
+  }
+  #w-stat {
+    margin: 0 0 10px;
+  }
+  #win .col {
+    flex-flow: row wrap;
+    gap: 2px 20px;
+  }
+}
+/* 横着拿的手机：海报在左，按钮排成几行，一屏放得下 */
+@media (max-height: 480px) and (orientation: landscape) {
+  #win {
+    padding: 14px 24px;
+  }
+  #w-stat {
+    margin: 2px 0 12px;
+  }
+  #win .col {
+    flex-flow: row wrap;
+    gap: 2px 20px;
+  }
+}
+
+/* 终曲：每首响起时，它的海报当场印出来 */
+#suite {
+  color: var(--fg);
+}
+.hang {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: var(--band);
+  display: grid;
+  place-content: center;
+  gap: var(--g);
+  grid-template-columns: repeat(var(--n), var(--w));
+}
+.hang i {
+  position: relative;
+  display: block;
+  width: var(--w);
+  aspect-ratio: 5/7;
+  outline: 1px dashed color-mix(in srgb, var(--fg) 34%, transparent);
+  outline-offset: -1px;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.hang i.now {
+  transform: scale(var(--z, 1.42));
+  z-index: 2;
+}
+.hang i.done {
+  outline: 0;
+}
+.hang canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hang i.now canvas {
+  box-shadow: 0 14px 34px rgb(0 0 0/0.4);
+}
+.coda {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: var(--band);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vw, 56px);
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  z-index: 4;
+}
+#s-text {
+  font-weight: 700;
+  font-size: clamp(16px, 1.7vw, 22px);
+  text-wrap: balance;
+  word-break: keep-all;
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .coda {
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+}
+@media (max-height: 480px) and (min-width: 640px) and (orientation: landscape) {
+  .coda,
+  .coda .row {
+    flex-wrap: nowrap;
+  }
+  .coda .row {
+    flex: none;
+  }
+}
+@media (max-width: 480px) {
+  .coda {
+    display: grid;
+    justify-content: start;
+    gap: 6px;
+  }
+  .coda .row {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 0 22px;
+  }
+  .coda .row button:not(.big) {
+    padding-left: 0;
+    padding-right: 0;
+    text-align: left;
+  }
+}
+
+/* 海报墙：灰墙上四章各占一角，封面在正中相遇 */
+#wall {
+  --g: clamp(8px, 1.1vw, 16px);
+  --G: clamp(26px, 2.8vw, 40px);
+  --w: min((100vw - 48px - 6 * var(--g) - var(--G))/8, (100dvh - 88px - 2 * var(--g) - var(--G))/5.6);
+  overflow: auto;
+  background: #b9bdc6;
+  color: #17132e;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overscroll-behavior: contain;
+}
+#wall header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 24px 0;
+}
+#wall h2 {
+  font-size: 20px;
+  line-height: 1;
+}
+#l-sum {
+  font-variant-numeric: tabular-nums;
+}
+#l-key {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 14px;
+  font-size: 14px;
+}
+#l-key .best {
+  --pb: currentColor;
+  position: static;
+  width: 13px;
+}
+#l-all {
+  margin-left: auto;
+  font-weight: 600;
+}
+#l-all[hidden] + #l-back {
+  margin-left: auto;
+}
+#l-back {
+  font-weight: 600;
+}
+#l-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--G);
+  justify-content: center;
+  align-content: center;
+  place-self: center;
+  padding: 8px 0 24px;
+}
+.ch {
+  display: grid;
+  grid-template-columns: repeat(4, var(--w));
+  grid-auto-rows: calc(var(--w) * 1.4);
+  gap: var(--g);
+}
+.ch ul {
+  display: contents;
+}
+.ch li {
+  list-style: none;
+  container-type: inline-size;
+}
+.cover {
+  position: relative;
+  grid-area: 2/4;
+}
+.ch:nth-child(2) .cover {
+  grid-area: 2/1;
+}
+.ch:nth-child(3) .cover {
+  grid-area: 1/4;
+}
+.ch:nth-child(4) .cover {
+  grid-area: 1/1;
+}
+.ch button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  text-align: left;
+}
+.ch .thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--pp);
+}
+.ch button:not([aria-disabled]) {
+  transition: transform 0.16s;
+}
+.ch button:not([aria-disabled]):focus-visible {
+  transform: translateY(-4px);
+}
+.ch button[aria-disabled] {
+  cursor: default;
+}
+.ch button[aria-disabled] .cap {
+  opacity: 0.65;
+}
+.cap {
+  position: absolute;
+  left: 6%;
+  bottom: 5%;
+  color: var(--pb);
+  font-size: clamp(11px, calc(var(--w) * 0.1), 16px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cover .cap {
+  color: var(--pi);
+}
+.cap small {
+  margin-right: 0.4em;
+  font-size: 0.84em;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.ch:nth-child(2n) .cover .cap {
+  left: auto;
+  right: 6%;
+}
+/* 横着拿的手机：格子要大到认得出，一屏放不下就往下滚 */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  #wall {
+    --w: calc((100vw - 48px - 6 * var(--g) - var(--G)) / 8);
+  }
+  #wall header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #b9bdc6;
+    padding: 4px 24px;
+  }
+  #l-grid {
+    align-content: start;
+    place-self: start center;
+  }
+}
+.best {
+  position: absolute;
+  right: 6%;
+  bottom: 5%;
+  width: clamp(10px, calc(var(--w) * 0.1), 15px);
+  aspect-ratio: 1;
+  border: 2px solid var(--pb);
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--pb), var(--pb)) 50%/100% 1.5px no-repeat,
+    linear-gradient(var(--pb), var(--pb)) 50%/1.5px 100% no-repeat;
+}
+@container (max-width: 88px) {
+  .cap small {
+    display: none;
+  }
+}
+@container (max-width: 63px) {
+  .best {
+    top: 5%;
+    bottom: auto;
+    background-color: var(--pp);
+  }
+}
+.last {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 8px);
+  translate: -50% -50%;
+  width: clamp(76px, calc(var(--w) * 0.78), 128px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 0;
+  background: #17132e;
+  color: #f4f7f9;
+  font-size: clamp(16px, calc(var(--w) * 0.15), 23px);
+  box-shadow: 0 0 0 5px #b9bdc6;
+  transition: transform 0.16s;
+}
+.last.done {
+  background: radial-gradient(closest-side, #f54352 0 46%, #f4f7f9 47% 62%, #1b3fd1 63% 84%, #f4f7f9 85%);
+  color: #17132e;
+}
+/* 还没开：四章中间只有一个小十字，手指点的范围比它大 */
+.last[aria-disabled] {
+  width: 44px;
+  background: none;
+  box-shadow: none;
+  opacity: 0.6;
+  cursor: default;
+}
+.last[aria-disabled]::before {
+  content: '';
+  display: block;
+  width: calc(var(--G) * 0.62);
+  margin: auto;
+  aspect-ratio: 1;
+  border: 1.5px solid #17132e;
+  border-radius: 50%;
+  background:
+    linear-gradient(#17132e, #17132e) 50%/100% 1.5px no-repeat,
+    linear-gradient(#17132e, #17132e) 50%/1.5px 100% no-repeat;
+}
+.last[aria-disabled] b {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  .ch:nth-child(2n) .cover .cap {
+    left: 6%;
+    right: auto;
+  }
+  #wall {
+    --g: 8px;
+    --w: calc((100vw - 32px - 3 * var(--g)) / 4);
+  }
+  #wall header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #b9bdc6;
+    padding: 6px 16px;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  #l-key {
+    order: 9;
+    flex-basis: 100%;
+    margin: 0 0 4px;
+  }
+  #l-grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    align-content: start;
+    padding-bottom: 40px;
+  }
+  .ch .cover {
+    grid-area: 1/1 !important;
+  }
+  .last {
+    position: static;
+    translate: none;
+    justify-self: center;
+    width: 96px;
+  }
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(10 10 24/0.42);
+  padding: 16px;
+  z-index: 5;
+}
+.modal > * {
+  background: var(--paper);
+  color: var(--ink);
+  padding: 26px 28px;
+  width: min(420px, 100%);
+  border-radius: 2px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.modal h2 {
+  font-size: 26px;
+  margin-bottom: 12px;
+}
+.modal label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.modal input[type='range'] {
+  flex: 1;
+  height: 28px;
+  appearance: none;
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
+  cursor: pointer;
+}
+/* 两个滑块，一个是你，一个是回声 */
+.modal input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 0 solid var(--b);
+  border-radius: 50%;
+  background: var(--a);
+}
+.modal input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 0 solid var(--b);
+  border-radius: 50%;
+  background: var(--a);
+}
+#o-music::-webkit-slider-thumb {
+  border-width: 5px;
+  background: var(--paper);
+}
+#o-music::-moz-range-thumb {
+  border-width: 5px;
+  background: var(--paper);
+}
+.modal .chk input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--b);
+}
+.modal .row {
+  margin-top: 18px;
+}
+#m-lost {
+  margin-top: 8px;
+  font-size: 14px;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 359px) {
+  #wall header {
+    column-gap: 8px;
+  }
+  .modal .row {
+    gap: 2px;
+  }
+  .modal .row button:not(.big) {
+    padding: 9px;
+  }
+}
+/* 怎么玩：左边演，右边说 */
+.modal .book {
+  width: min(820px, 100%);
+  display: grid;
+  grid-template-columns: 236px 1fr;
+  gap: 0 32px;
+  align-items: start;
+}
+.book h2,
+.book .row {
+  grid-column: 1 / -1;
+}
+.book p,
+.book li {
+  text-wrap: pretty;
+}
+/* 内容再长，按钮也一直看得见 */
+.modal .book {
+  padding-bottom: 0;
+}
+.modal .book .row {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0;
+  padding: 12px 0 20px;
+  background: var(--paper);
+}
+.show {
+  /* 永远用头一章的颜色，和旁边的字对得上 */
+  --paper: #f4f7f9;
+  --ink: #1d1043;
+  --a: #ff4655;
+  --b: #1b45d6;
+  padding: 26px 22px 16px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+.show svg {
+  display: block;
+  overflow: visible;
+}
+.show .both > div {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.show .both .keycap,
+.show .both i {
+  color: var(--paper);
+}
+#h-board {
+  margin-bottom: 18px;
+}
+.walk {
+  transition: transform 0.22s ease-out;
+}
+.book ol,
+.book ul {
+  padding-left: 1.4em;
+}
+.book li {
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 2px;
+}
+.book li b {
+  font-size: 17px;
+}
+#h-rules b {
+  display: block;
+}
+#h-rules .on {
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+.book h3 {
+  margin: 10px 0 2px;
+  font-size: 15px;
+}
+.book .keys {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.book .keys span {
+  display: inline-block;
+  margin-right: 14px;
+  white-space: nowrap;
+}
+.book .keys kbd {
+  display: inline-block;
+  margin: 0 5px 0 0;
+  padding: 3px 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  opacity: 1;
+}
+#h-now {
+  margin: 4px 8px;
+  font-weight: 700;
+}
+@media (max-width: 719px) and (orientation: portrait) {
+  .modal .book {
+    display: block;
+    padding: 20px 20px 0;
+  }
+  .show {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 22px;
+    margin-bottom: 12px;
+    padding: 16px 14px;
+  }
+  #h-board {
+    flex: 0 1 120px;
+    margin: 0;
+  }
+}
+/* 清空存档离别的按钮远一点 */
+#m-reset {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px 0 0;
+  border-top: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 0;
+  font-size: 14px;
+  text-align: left;
+}
+/* 横着拿的手机：选项在左，按钮在右，一屏放得下 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .modal form {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 36px;
+    width: min(600px, 100%);
+    padding: 14px 24px;
+  }
+  .modal form > * {
+    grid-column: 1;
+  }
+  .modal h2 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .modal label {
+    min-height: 38px;
+  }
+  #menu .row {
+    grid-area: 1/2 / span 5;
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+  }
+  .modal .book {
+    grid-template-columns: 200px 1fr;
+    gap: 0 24px;
+    padding-top: 14px;
+  }
+  .show {
+    padding: 16px 16px 10px;
+  }
+  #m-reset {
+    grid-area: 6/2 / span 2;
+    align-self: end;
+    margin: 0;
+  }
+}
+.touch kbd:not(.keycap) {
+  display: none;
+}
+#win.few :is(#w-save, #w-wav) {
+  display: none;
+}
+/* 少点动画：听设置的，设置没选就听系统的 */
+.still * {
+  transition: none !important;
+  animation: none !important;
+}

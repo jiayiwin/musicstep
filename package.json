@@ -1,0 +1,9 @@
+{
+  "name": "musicstep",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node test/core.test.mjs 1 1200 && node test/atlas.test.mjs && node test/course.test.mjs && node test/lessons.test.mjs && node test/synth.test.mjs"
+  }
+}

@@ -20,9 +20,9 @@
 <div id="phone"><div id="cap"><i></i><i></i></div></div>
 <aside>
   <p><b>这是电脑上的模拟</b>，用来先看看手机版的样子。</p>
-  <p>按住鼠标往上下左右滑，或者按方向键。</p>
+  <p>按住鼠标往上下左右滑，或者按方向键。海报墙用滚轮翻，也可以按住拖。</p>
   <p>右上角那个圆角框是微信自己的按钮，手机上也在那里。</p>
-  <p>这里的进度关掉就没了，也不影响网页版的存档。「真机体检」在电脑上跑出来的不算数。</p>
+  <p>进度存在这个浏览器里，和网页版各记各的。「真机体检」在电脑上跑出来的不算数。</p>
 </aside>
 <script>
 const SND = /*SND*/{};
@@ -40,7 +40,13 @@ const say = (t, src) => {
   phone.append(d);
 };
 const on = {};
-const disk = {};
+// 存在浏览器里；浏览器不让存，就只记在这一页
+const disk = {
+  mem: {},
+  get(k) { try { return localStorage.getItem('wx ' + k) ?? ''; } catch { return this.mem[k] ?? ''; } },
+  set(k, v) { this.mem[k] = v; try { localStorage.setItem('wx ' + k, v); } catch {} },
+  cut(k) { delete this.mem[k]; try { localStorage.removeItem('wx ' + k); } catch {} },
+};
 const later = (o, r) => setTimeout(() => o.success?.(r ?? {}));
 let screens = 0;
 const win = { pixelRatio: Math.max(2, devicePixelRatio), windowWidth: W, windowHeight: H, statusBarHeight: 36, safeArea: { top: 36, bottom: H - 20 } };
@@ -57,9 +63,9 @@ const wx = {
   getDeviceInfo: () => ({ brand: '电脑', model: '预览', system: '浏览器' }),
   getAppBaseInfo: () => ({ version: '没用到', SDKVersion: '没用到' }),
   getSystemInfoSync: () => win,
-  getStorageSync: k => disk[k] ?? '',
-  setStorageSync: (k, v) => { disk[k] = v; },
-  removeStorageSync: k => { delete disk[k]; },
+  getStorageSync: k => disk.get(k),
+  setStorageSync: (k, v) => disk.set(k, v),
+  removeStorageSync: k => disk.cut(k),
   getFileSystemManager: () => ({
     readFile: o => (SND[o.filePath] ? later(o, { data: Uint8Array.from(atob(SND[o.filePath]), c => c.charCodeAt(0)).buffer }) : o.fail({ errMsg: '没有这个文件' })),
   }),
@@ -71,17 +77,29 @@ const wx = {
   getBatteryInfo: o => later(o, { level: 100, isLowPowerModeEnabled: false }),
   setInnerAudioOption: o => later(o),
   getGamepads: () => [],
+  getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
 };
 for (const k of 'TouchStart TouchMove TouchEnd TouchCancel Show Hide Error UnhandledRejection AudioInterruptionEnd KeyDown KeyUp MemoryWarning'.split(' ')) wx['on' + k] = f => { on[k] = f; };
 // 鼠标当手指
 let held = false;
-const touch = (k, e) => {
+const touch = (k, e, id = 1) => {
   const b = phone.getBoundingClientRect();
-  on[k]?.({ changedTouches: [{ identifier: 1, clientX: e.clientX - b.left, clientY: e.clientY - b.top }], touches: [] });
+  on[k]?.({ changedTouches: [{ identifier: id, clientX: e.clientX - b.left, clientY: e.clientY - b.top }], touches: [] });
 };
 addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') { held = true; touch('TouchStart', e); } });
 addEventListener('pointermove', e => held && touch('TouchMove', e));
 addEventListener('pointerup', e => { if (held) touch('TouchEnd', e); held = false; });
+// 滚轮：当成另一根手指按住了往上下拖，停下来就松开
+let roll = null;
+const lift = () => { if (roll) touch('TouchEnd', roll, 2); roll = null; };
+addEventListener('wheel', e => {
+  if (held || e.target.tagName !== 'CANVAS') return;
+  const dy = Math.max(-240, Math.min(240, e.deltaMode ? e.deltaY * 32 : e.deltaY));
+  if (!roll) { roll = { clientX: e.clientX, clientY: e.clientY }; touch('TouchStart', roll, 2); }
+  for (let i = 1; i <= 4; i++) { roll.clientY -= dy / 4; touch('TouchMove', roll, 2); }
+  clearTimeout(roll.t);
+  roll.t = setTimeout(lift, 90);
+}, { passive: true });
 const key = ({ key, code, repeat }) => ({ key, code, repeat });
 addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.preventDefault(); on.KeyDown?.(key(e)); });
 addEventListener('keyup', e => on.KeyUp?.(key(e)));

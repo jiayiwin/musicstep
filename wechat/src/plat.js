@@ -28,7 +28,7 @@ export function trouble(where, e) {
   if (troubles.includes(t)) return;
   troubles.push(t);
   console.error(t);
-  if (troubles.length === 1) tell('出错了，请截图发回来', t);
+  if (troubles.length === 1) trial ? tell('出错了，请截图发回来', t) : tell('出了点问题', '把微信从手机后台划掉，再打开试试。进度都还在'); // 只点右上角的圆圈是退到后台，回来还是老样子
 }
 export const attempt = (where, f, other) => {
   try {
@@ -41,26 +41,39 @@ export const attempt = (where, f, other) => {
 // 微信自己的代码出了错也可能送到这里，那不归我们管，记一笔就行：堆栈里提到了别的文件、没提到 game.js 的，就是它的
 const theirs = t => /SDKScriptError/.test(t) || (/\.js\b/.test(t) && !/\bgame\.js/.test(t));
 const caught = where => e => (theirs(words(e)) ? remark('微信自己报的错', e) : trouble(where, e));
+// 给自己人试的包，还是给玩家的：正式版里不出现「真机体检」，也不叫人把截图发回来。
+// 光看版本不够，微信审核员打开的是开发版，所以送审的包打包时要带 --release，TRIAL 就是假的
+export const trial = TRIAL && attempt('看是不是正式版', () => wx.getAccountInfoSync().miniProgram.envVersion) !== 'release';
 attempt('监听报错', () => wx.onError(caught('报错')));
 attempt('监听报错', () => wx.onUnhandledRejection(caught('没接住的错')));
 
 // ---------- 手机 ----------
 export const size = () => attempt('读窗口', () => wx.getWindowInfo()) ?? wx.getSystemInfoSync();
-const info = size();
-const menu = attempt('读胶囊', () => wx.getMenuButtonBoundingClientRect()) ?? {};
-const bar = info.statusBarHeight || 20;
-const cap = menu.bottom > 20 && menu.bottom < 200 ? menu : { top: bar + 6, bottom: bar + 38, left: info.windowWidth - 94 }; // 个别安卓刚启动时读到的是 0
-const low = info.safeArea?.bottom;
-export const P = {
-  W: info.windowWidth,
-  H: info.windowHeight,
-  ratio: info.pixelRatio || 2,
-  dpr: Math.min(3, info.pixelRatio || 2), // 画多细，开场量过显卡以后再定
-  top: cap.top, // 右上角的胶囊，不能压着
-  under: cap.bottom + 8,
-  right: cap.left - 10,
-  foot: low > info.windowHeight / 2 ? Math.min(44, Math.max(0, info.windowHeight - low)) : 0, // 底下的横条
-};
+function measure() {
+  const info = size();
+  const menu = attempt('读胶囊', () => wx.getMenuButtonBoundingClientRect()) ?? {};
+  const bar = info.statusBarHeight || 20;
+  const cap = menu.bottom > 20 && menu.bottom < 200 ? menu : { top: bar + 6, bottom: bar + 38, left: info.windowWidth - 94 }; // 个别安卓刚启动时读到的是 0
+  const low = info.safeArea?.bottom;
+  return {
+    W: info.windowWidth,
+    H: info.windowHeight,
+    ratio: info.pixelRatio || 2,
+    top: cap.top, // 右上角的胶囊，不能压着
+    under: cap.bottom + 8,
+    right: cap.left - 10,
+    foot: low > info.windowHeight / 2 ? Math.min(44, Math.max(0, info.windowHeight - low)) : 0, // 底下的横条
+  };
+}
+export const P = measure();
+P.dpr = Math.min(3, P.ratio); // 画多细，开场量过显卡以后再定
+// 折叠屏展开、安卓小窗、电脑上拖大窗口：玩到一半，窗口会变。变了就重新量一遍，返回真的变了没有
+export function remeasure() {
+  const { W, H, right } = P;
+  Object.assign(P, measure());
+  return P.W !== W || P.H !== H || P.right !== right;
+}
+export const onResize = f => typeof wx.onWindowResize === 'function' && attempt('监听窗口', () => wx.onWindowResize(f));
 
 // ---------- 画布 ----------
 export const makeCanvas = () => wx.createCanvas();
@@ -173,35 +186,36 @@ export function rouse(ctx) {
 
 // ---------- 手指、振动、文件 ----------
 const listeners = {};
-const fire = (type, e) => (listeners[type] ?? []).forEach(f => f({ preventDefault() {}, ...e }));
+export const fire = (type, e) => (listeners[type] ?? []).forEach(f => f({ preventDefault() {}, ...e }));
 export const hear = (type, f) => {
   listeners[type] = [...(listeners[type] ?? []), f];
 };
-export const letGo = () => fire('blur'); // 切到后台：按着的手指全当松开，免得没收到「抬起」，回来还在自己走
+export const letGo = () => fire('blur'); // 切到后台、窗口变了：按着的手指全当松开，免得没收到「抬起」，回来还在自己走
 export const comeBack = () => fire('focus');
-hear('blur', () => Object.keys(tries).forEach(k => tries[k].till && erase(k))); // 玩家自己退出去的，不算崩
+hear('hide', () => Object.keys(tries).forEach(k => tries[k].till && erase(k))); // 玩家自己退出去的，不算崩
 export const pads = () => (typeof wx.getGamepads === 'function' ? attempt('手柄', () => wx.getGamepads()) : null) ?? [];
-// 原来的输入模块要的是 pointer 事件，微信给的是 touches，字段换个名字就行。claim：这根手指落在按钮上了，不算滑动
+// 输入模块 input.js 要的是画布上的 pointer 事件：hand.js 判断过「这一下算走步」以后，用 fire('board pointerdown', …) 转给它
 export const finger = { addEventListener: (t, f) => hear('board ' + t, f), setPointerCapture() {} };
-export function listenTouch(claim) {
-  const mine = new Set();
-  hear('blur', () => mine.clear());
-  const each = (type, list) => {
-    for (const t of list) fire('board ' + type, { pointerId: t.identifier, pointerType: 'touch', clientX: t.clientX, clientY: t.clientY, button: 0 });
+export function listenTouch({ down, move, up }) {
+  // at = 手指真动的时刻，不是轮到我们处理的时刻。文档没写它的单位，隔一阵对一次表：走得和我们的钟不一样快，就用我们的
+  let last = null;
+  let fair = true;
+  const tune = e => {
+    const t = now();
+    if (last && t - last[1] < 1000) return;
+    fair = !last || Math.abs((e.timeStamp - last[0]) / (t - last[1]) - 1) < 0.5;
+    last = [e.timeStamp, t];
   };
-  const up = type => e => {
-    const list = [...e.changedTouches];
-    each(type, list.filter(t => !mine.has(t.identifier)));
-    for (const t of list) mine.delete(t.identifier);
+  const each = (f, more) => e => {
+    const real = fair && !!e.timeStamp;
+    const at = real ? e.timeStamp : now();
+    for (const t of [...e.changedTouches]) f({ id: t.identifier, x: t.clientX, y: t.clientY, at, real }, more);
   };
-  wx.onTouchStart(e => {
-    const free = [];
-    for (const t of e.changedTouches) claim(t.clientX, t.clientY) ? mine.add(t.identifier) : free.push(t);
-    each('pointerdown', free);
-  });
-  wx.onTouchMove(e => each('pointermove', [...e.changedTouches].filter(t => !mine.has(t.identifier))));
-  wx.onTouchEnd(up('pointerup'));
-  wx.onTouchCancel(up('pointercancel'));
+  const begin = each(down);
+  wx.onTouchStart(e => (tune(e), begin(e)));
+  wx.onTouchMove(each(move));
+  wx.onTouchEnd(each(up));
+  wx.onTouchCancel(each(up, true));
   if (typeof wx.onKeyDown === 'function') attempt('键盘', () => (wx.onKeyDown(e => fire('keydown', e)), wx.onKeyUp(e => fire('keyup', e)))); // 电脑版微信才有
 }
 export const buzz = type => attempt('振动', () => wx.vibrateShort({ type, success() {}, fail: e => remark('振动', e) }));
@@ -213,8 +227,8 @@ export const share = (c, after = () => {}) =>
   c.toTempFilePath({
     success: r => {
       after();
-      const no = e => /cancel/.test(e?.errMsg ?? '') || (remark('分享菜单', e), tell('分享菜单没打开', '直接截图发回来就行'));
+      const no = e => /cancel/.test(e?.errMsg ?? '') || (remark('分享菜单', e), trial ? tell('分享菜单没打开', '直接截图发回来就行') : tell('没存成', '可以直接截屏留着'));
       wx.showShareImageMenu({ path: r.tempFilePath, needShowEntrance: false, success() {}, fail: no });
     },
-    fail: e => (after(), trouble('存成图片', e)),
+    fail: e => (after(), trial ? trouble('存成图片', e) : (remark('存成图片', e), tell('没存成', '可以直接截屏留着'))),
   });

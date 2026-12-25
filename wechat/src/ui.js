@@ -44,21 +44,6 @@ export function box(g, x, y, w, h, r, fill) {
   g.fillStyle = fill;
   g.fill();
 }
-export function keycap(g, x, y, d, s, ink, page) {
-  box(g, x, y, s, s + 2, 5, ink);
-  box(g, x + 2, y + 1.5, s - 4, s - 5, 4, page);
-  g.save();
-  g.translate(x + s / 2, y + s / 2 - 0.5);
-  g.rotate((d * Math.PI) / 2);
-  g.fillStyle = ink;
-  g.beginPath();
-  g.moveTo(0, -s * 0.2);
-  g.lineTo(s * 0.19, s * 0.14);
-  g.lineTo(-s * 0.19, s * 0.14);
-  g.closePath();
-  g.fill();
-  g.restore();
-}
 const spots = {};
 // 整页换掉以后一小会儿不收点击：手快多点了几下，不能落到新一页的按钮上。从新一页真的上了屏幕算起，画得慢也挡得住。
 // 被挡掉的那一下也重新计时，连着点四五下都漏不过去；最多挡一秒半，不会一直点不动

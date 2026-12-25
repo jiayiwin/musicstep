@@ -13,7 +13,16 @@ export const stat = { ms: [], lead: new Set(), slow: 0, bad: 0 };
 let busy = 0;
 export const has = k => bank.has(k);
 export const note = (n, m) => bank.get(n + m);
+const lately = new Set(); // 最近要过的音，新的排在后头
+// 内存告急：只留音效和最近要过的几十个，别的扔掉，下回要用再解。解开的音一个不到 1 兆，一百来个就不是小数目
+export function thin() {
+  const keep = new Set([...Object.keys(FX), ...[...lately].slice(-60)]);
+  for (const k of [...bank.keys()]) if (!keep.has(k)) (bank.delete(k), asked.delete(k));
+  return bank.size;
+}
 export function ask(n, m = '') {
+  lately.delete(n + m);
+  lately.add(n + m);
   if (asked.has(n + m)) return;
   asked.add(n + m);
   queue.push([n, m]);

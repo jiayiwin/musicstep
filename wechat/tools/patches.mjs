@@ -17,11 +17,14 @@ export const PATCHES = {
     ["    cv.style.width = w + 'px';\n    cv.style.height = h + 'px';\n", ''],
     [`const SANS = "'Helvetica Neue',Arial,'PingFang SC','Source Han Sans SC','Noto Sans SC','Microsoft YaHei',sans-serif";`, "const SANS = 'sans-serif';"],
     ['x.roundRect(', 'round(x, '],
-    [/x\.setLineDash\(/g, 'dash(x, ', 2],
+    [/x\.setLineDash\(/g, 'dash(x, ', 4],
     [/x\.font = `(600|700) /g, 'x.font = `bold ', 4],
     ['system-ui,sans-serif', 'sans-serif'],
-    [', 0, 7)', ', 0, Math.PI * 2)', 9],
+    [', 0, 7)', ', 0, Math.PI * 2)', 10],
   ],
+  'screens.js': [['x.font = `900 ${size}px "PingFang SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif`;', 'x.font = `bold ${size}px sans-serif`;']],
+  // 小游戏只有竖屏：平板再宽，按钮也排在谱带底下
+  'view.js': [['export const upright = () => G.W < 760 && G.H >= G.W;', 'export const upright = () => true;'], ["throw Error('这个浏览器没有 WebGL2');", "throw Error('这台手机拿不到 WebGL');"], ["  $('no-gl').hidden = false;\n", '']],
   // 整圆写成 0 到 7，有的画布会先对一圈取余，只剩一小截
   'letter.js': [[', 0, 7)', ', 0, Math.PI * 2)', 2]],
   'press.js': [
@@ -205,6 +208,7 @@ export const WEB2 = {
     ['    gl.bindFramebuffer(gl.FRAMEBUFFER, null);\n    gl.viewport(0, 0, w, h);\n    print(T.t', '    gl.bindFramebuffer(gl.FRAMEBUFFER, canvas.to ?? null);\n    gl.viewport(0, 0, w, h);\n    print(T.t'],
     { from: "  canvas.addEventListener('webglcontextlost'", to: '  const api = ', put: '' },
   ],
+  'glass.js': [["translate('#version 300 es\\nprecision highp float;' + src, type === gl.FRAGMENT_SHADER).s", "'#version 300 es\\nprecision highp float;' + src"]],
 };
 export function patch(file, text, list = PATCHES[file]) {
   for (const p of list ?? []) {

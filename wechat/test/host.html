@@ -12,6 +12,7 @@
 //   bytes rest127       声音探头只会读字节、静音读成 127            zero lag    探头读出来全是零、给的是上一回的数
 //   noear softramp      造不出探头、setTargetAtTime 写了不起作用    half        每秒只有 30 帧
 //   asleep              声卡建好以后睡着，叫了才醒
+//   env=release          正式发布的版本（平时当成开发版）
 //   disk={…}            开机前手机里已经存着的东西，@build 换成这个包的编号
 //   nomenu nosafe       胶囊读出来是 0、没有安全区    pad=1105                    解码器在开头多塞几个采样点
 //   hard = HARD 里列的那些一起来
@@ -82,7 +83,7 @@ let screens = 0;
 const makeCanvas = () => {
   const c = document.createElement('canvas');
   if (!screens++) document.body.prepend(c), (log.screen = c);
-  log.canvases.push(c);
+  log.canvases.push(new WeakRef(c)); // 只记账，不拦着回收
   strict(c);
   const g = c.getContext.bind(c);
   c.getContext = (t, o) => (t === 'webgl2' || (t === 'webgl' && q.has('nogl')) ? null : t === 'webgl' && log.gl++ ? (oops('WebGL 的画布开了第二块'), null) : g(t, o));
@@ -91,12 +92,18 @@ const makeCanvas = () => {
   return c;
 };
 const on = {};
-const reg = k => f => { if (typeof f !== 'function') oops(k + ' 收到的不是函数'); on[k] = f; };
+const reg = k => f => { if (typeof f !== 'function') oops(k + ' 收到的不是函数'); on[k] = k === 'hide' || k === 'show' ? (...a) => { log.away = k === 'hide'; return f(...a); } : f; };
 const disk = {};
 const later = (o, ok, r) => setTimeout(() => (ok ? o.success?.(r ?? { errMsg: 'ok' }) : o.fail?.(r ?? { errMsg: 'fail' })));
-const cap = { width: 87, height: 32, top: innerHeight > 700 ? 51 : 26, right: innerWidth - 7 };
-Object.assign(cap, { left: cap.right - 87, bottom: cap.top + 32 });
-Object.assign(document.querySelector('#cap').style, { left: cap.left + 'px', top: cap.top + 'px', width: cap.width + 'px', height: cap.height + 'px' });
+const cap = { width: 87, height: 32 };
+const seat = () => {
+  Object.assign(cap, { top: innerHeight > 700 ? 51 : 26, right: innerWidth - 7 });
+  Object.assign(cap, { left: cap.right - 87, bottom: cap.top + 32 });
+  Object.assign(document.querySelector('#cap').style, { left: cap.left + 'px', top: cap.top + 'px', width: cap.width + 'px', height: cap.height + 'px' });
+};
+seat();
+// 折叠屏展开、拖大窗口：测试里改视口大小就是了
+addEventListener('resize', () => (seat(), on.resize?.({ windowWidth: innerWidth, windowHeight: innerHeight })));
 const NODES = 'createIIRFilter createWaveShaper createConstantSource createOscillator createGain createPeriodicWave createBiquadFilter createBufferSource createChannelMerger createChannelSplitter createDelay createDynamicsCompressor createScriptProcessor createAnalyser createPanner createBuffer decodeAudioData close resume suspend state onstatechange currentTime destination listener sampleRate'.split(' ');
 if (no('noramp')) for (const n of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'setTargetAtTime', 'cancelScheduledValues', 'cancelAndHoldAtTime', 'setValueCurveAtTime']) delete AudioParam.prototype[n];
 if (no('fussy')) {
@@ -170,16 +177,17 @@ const api = {
   vibrateShort: o => { if (!['heavy', 'medium', 'light'].includes(o.type)) oops('振动没写强度'); log.calls['vibrate ' + o.type] = (log.calls['vibrate ' + o.type] ?? 0) + 1; later(o, true); },
   showShareImageMenu: o => { log.saved.push(o.path); later(o, !q.has('noshare'), q.has('noshare') && { errMsg: 'showShareImageMenu:fail not supported' }); },
   triggerGC() {},
+  getAccountInfoSync: () => ({ miniProgram: { appId: 'wx0', envVersion: q.get('env') ?? 'develop', version: '' } }),
   getBatteryInfo: o => later(o, true, { level: 80, isCharging: false, isLowPowerModeEnabled: q.has('saving') }),
   setInnerAudioOption: o => { log.option = o; later(o, true); },
   setKeepScreenOn: o => { log.awake = o.keepScreenOn; later(o, true); },
   getGamepads: () => [null, null],
   onTouchStart: reg('touchstart'), onTouchMove: reg('touchmove'), onTouchEnd: reg('touchend'), onTouchCancel: reg('touchcancel'),
   onShow: reg('show'), onHide: reg('hide'), onError: reg('error'), onMemoryWarning: reg('memory'), onUnhandledRejection: reg('rejection'), onAudioInterruptionEnd: reg('interrupted'),
-  ...(!no('old') && { getWindowInfo: win, getDeviceInfo: () => ({ ...device }), getAppBaseInfo: () => ({ ...base, enableDebug: q.has('debug') }), onKeyDown: reg('keydown'), onKeyUp: reg('keyup') }),
+  ...(!no('old') && { getWindowInfo: win, getDeviceInfo: () => ({ ...device }), getAppBaseInfo: () => ({ ...base, enableDebug: q.has('debug') }), onKeyDown: reg('keydown'), onKeyUp: reg('keyup'), onWindowResize: reg('resize') }),
 };
 // 有些接口新版才有，写代码时拿 typeof 问一声是对的，不算错
-const MAY = new Set(['getWindowInfo', 'getDeviceInfo', 'getAppBaseInfo', 'createImageData', 'onKeyDown', 'onKeyUp', 'getGamepads']);
+const MAY = new Set(['getWindowInfo', 'getDeviceInfo', 'getAppBaseInfo', 'createImageData', 'onKeyDown', 'onKeyUp', 'getGamepads', 'onWindowResize']);
 const wx = new Proxy(api, {
   get(o, k) { if (typeof k !== 'string') return o[k]; if (!(k in o) && !MAY.has(k)) oops('用了没准备的接口 wx.' + k); log.calls[k] = (log.calls[k] ?? 0) + 1; return o[k]; },
   set(o, k) { oops('往 wx 上加了 ' + k); return true; },
@@ -191,7 +199,7 @@ window.wxDisk = () => disk;
 window.twin = code => {
   const g = {};
   const none = {};
-  for (const k of 'onTouchStart onTouchMove onTouchEnd onTouchCancel onShow onHide onError onUnhandledRejection onAudioInterruptionEnd onKeyDown onKeyUp'.split(' ')) none[k] = () => {};
+  for (const k of 'onTouchStart onTouchMove onTouchEnd onTouchCancel onShow onHide onError onUnhandledRejection onAudioInterruptionEnd onKeyDown onKeyUp onWindowResize'.split(' ')) none[k] = () => {};
   new Function('wx', 'GameGlobal', 'requestAnimationFrame', 'setTimeout', code)({ ...api, ...none, createCanvas: () => document.createElement('canvas') }, g, () => 0, () => 0);
   return g.probe;
 };
@@ -211,10 +219,11 @@ fetch('../game/game.js').then(r => r.text()).then(code => {
   const t = (log.t = { js: [], start: performance.now() });
   // 屏幕画布哪一帧没画，有的手机就会黑掉：一帧一帧数
   let at = 0;
+  let gone = false; // 这一帧开始的时候在不在后台：在后台不用画
   log.blank = 0;
   const each = q.has('half') ? f => raf(() => raf(f)) : raf;
   const frame = f => each(n => {
-    if (n !== at) (at && !drawn && log.blank++), (at = n), (drawn = 0);
+    if (n !== at) (at && !drawn && !gone && log.blank++), (at = n), (drawn = 0), (gone = !!log.away);
     const a = performance.now();
     f(n);
     beat++;

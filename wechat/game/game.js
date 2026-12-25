@@ -19,11 +19,20 @@ var __async = (__this, __arguments, generator) => {
     step((generator = generator.apply(__this, __arguments)).next());
   });
 };
-const BUILD = "12-23 16:46";
+const BUILD = "12-26 04:46";
+const TRIAL = true;
 try {
   for (const T of [Array, Float32Array, Uint8Array, String]) if (!T.prototype.at) Object.defineProperty(T.prototype, "at", { configurable: true, writable: true, value: function(i) {
     return this[i < 0 ? this.length + i : i];
   } });
+  for (const [k, f] of [["findLast", function(f2) {
+    for (let i = this.length; i--; ) if (f2(this[i], i, this)) return this[i];
+  }], ["findLastIndex", function(f2) {
+    for (let i = this.length; i--; ) if (f2(this[i], i, this)) return i;
+    return -1;
+  }], ["flat", function(n = 1) {
+    return n < 1 ? [...this] : [].concat(...this.map((q) => Array.isArray(q) ? q.flat(n - 1) : [q]));
+  }]]) if (!Array.prototype[k]) Object.defineProperty(Array.prototype, k, { configurable: true, writable: true, value: f });
   if (!Array.prototype.flatMap) Object.defineProperty(Array.prototype, "flatMap", { configurable: true, writable: true, value: function(f) {
     return [].concat(...this.map(f));
   } });
@@ -38,7 +47,7 @@ try {
   (() => {
     const $m = {};
     $m["plat.js"] = (() => {
-      var _a, _b, _c;
+      var _a;
       const cv = wx.createCanvas();
       const screen = cv.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" });
       const born = Date.now();
@@ -46,9 +55,9 @@ try {
       const remarks = [];
       const troubles = [];
       const words = (e) => {
-        var _a2, _b2, _c2, _d;
+        var _a2, _b, _c, _d;
         const r = (_a2 = e == null ? void 0 : e.reason) != null ? _a2 : e;
-        const why = String(r instanceof Error ? r : (_c2 = (_b2 = r == null ? void 0 : r.message) != null ? _b2 : r == null ? void 0 : r.errMsg) != null ? _c2 : r);
+        const why = String(r instanceof Error ? r : (_c = (_b = r == null ? void 0 : r.message) != null ? _b : r == null ? void 0 : r.errMsg) != null ? _c : r);
         const at = String((_d = r == null ? void 0 : r.stack) != null ? _d : "");
         return at.includes(why) ? at : "".concat(why, "\n").concat(at).trim();
       };
@@ -64,7 +73,7 @@ try {
         if (troubles.includes(t)) return;
         troubles.push(t);
         console.error(t);
-        if (troubles.length === 1) tell("出错了，请截图发回来", t);
+        if (troubles.length === 1) trial ? tell("出错了，请截图发回来", t) : tell("出了点问题", "把微信从手机后台划掉，再打开试试。进度都还在");
       }
       const attempt = (where, f, other) => {
         try {
@@ -76,30 +85,40 @@ try {
       };
       const theirs = (t) => /SDKScriptError/.test(t) || /\.js\b/.test(t) && !/\bgame\.js/.test(t);
       const caught = (where) => (e) => theirs(words(e)) ? remark("微信自己报的错", e) : trouble(where, e);
+      const trial = TRIAL && attempt("看是不是正式版", () => wx.getAccountInfoSync().miniProgram.envVersion) !== "release";
       attempt("监听报错", () => wx.onError(caught("报错")));
       attempt("监听报错", () => wx.onUnhandledRejection(caught("没接住的错")));
       const size = () => {
         var _a2;
         return (_a2 = attempt("读窗口", () => wx.getWindowInfo())) != null ? _a2 : wx.getSystemInfoSync();
       };
-      const info = size();
-      const menu = (_a = attempt("读胶囊", () => wx.getMenuButtonBoundingClientRect())) != null ? _a : {};
-      const bar = info.statusBarHeight || 20;
-      const cap = menu.bottom > 20 && menu.bottom < 200 ? menu : { top: bar + 6, bottom: bar + 38, left: info.windowWidth - 94 };
-      const low = (_b = info.safeArea) == null ? void 0 : _b.bottom;
-      const P = {
-        W: info.windowWidth,
-        H: info.windowHeight,
-        ratio: info.pixelRatio || 2,
-        dpr: Math.min(3, info.pixelRatio || 2),
-        // 画多细，开场量过显卡以后再定
-        top: cap.top,
-        // 右上角的胶囊，不能压着
-        under: cap.bottom + 8,
-        right: cap.left - 10,
-        foot: low > info.windowHeight / 2 ? Math.min(44, Math.max(0, info.windowHeight - low)) : 0
-        // 底下的横条
-      };
+      function measure() {
+        var _a2, _b;
+        const info = size();
+        const menu = (_a2 = attempt("读胶囊", () => wx.getMenuButtonBoundingClientRect())) != null ? _a2 : {};
+        const bar = info.statusBarHeight || 20;
+        const cap = menu.bottom > 20 && menu.bottom < 200 ? menu : { top: bar + 6, bottom: bar + 38, left: info.windowWidth - 94 };
+        const low = (_b = info.safeArea) == null ? void 0 : _b.bottom;
+        return {
+          W: info.windowWidth,
+          H: info.windowHeight,
+          ratio: info.pixelRatio || 2,
+          top: cap.top,
+          // 右上角的胶囊，不能压着
+          under: cap.bottom + 8,
+          right: cap.left - 10,
+          foot: low > info.windowHeight / 2 ? Math.min(44, Math.max(0, info.windowHeight - low)) : 0
+          // 底下的横条
+        };
+      }
+      const P = measure();
+      P.dpr = Math.min(3, P.ratio);
+      function remeasure() {
+        const { W, H, right } = P;
+        Object.assign(P, measure());
+        return P.W !== W || P.H !== H || P.right !== right;
+      }
+      const onResize = (f) => typeof wx.onWindowResize === "function" && attempt("监听窗口", () => wx.onWindowResize(f));
       const makeCanvas = () => wx.createCanvas();
       const blends = attempt(
         "试混合",
@@ -122,7 +141,7 @@ try {
         },
         []
       );
-      const ADD = (_c = blends[0]) != null ? _c : "source-over";
+      const ADD = (_a = blends[0]) != null ? _a : "source-over";
       function round(x, X, Y, w, h, r) {
         x.moveTo(X + r, Y);
         x.arcTo(X + w, Y, X + w, Y + h, r);
@@ -157,9 +176,9 @@ try {
         return sound;
       }
       const calm = (f) => {
-        var _a2, _b2;
+        var _a2, _b;
         try {
-          (_b2 = (_a2 = f()) == null ? void 0 : _a2.catch) == null ? void 0 : _b2.call(_a2, () => {
+          (_b = (_a2 = f()) == null ? void 0 : _a2.catch) == null ? void 0 : _b.call(_a2, () => {
           });
         } catch (e) {
         }
@@ -208,32 +227,32 @@ try {
       };
       const letGo = () => fire("blur");
       const comeBack = () => fire("focus");
-      hear("blur", () => Object.keys(tries).forEach((k) => tries[k].till && erase(k)));
+      hear("hide", () => Object.keys(tries).forEach((k) => tries[k].till && erase(k)));
       const pads = () => {
         var _a2;
         return (_a2 = typeof wx.getGamepads === "function" ? attempt("手柄", () => wx.getGamepads()) : null) != null ? _a2 : [];
       };
       const finger = { addEventListener: (t, f) => hear("board " + t, f), setPointerCapture() {
       } };
-      function listenTouch(claim) {
-        const mine = /* @__PURE__ */ new Set();
-        hear("blur", () => mine.clear());
-        const each = (type, list) => {
-          for (const t of list) fire("board " + type, { pointerId: t.identifier, pointerType: "touch", clientX: t.clientX, clientY: t.clientY, button: 0 });
+      function listenTouch({ down, move, up }) {
+        let last = null;
+        let fair = true;
+        const tune = (e) => {
+          const t = now();
+          if (last && t - last[1] < 1e3) return;
+          fair = !last || Math.abs((e.timeStamp - last[0]) / (t - last[1]) - 1) < 0.5;
+          last = [e.timeStamp, t];
         };
-        const up = (type) => (e) => {
-          const list = [...e.changedTouches];
-          each(type, list.filter((t) => !mine.has(t.identifier)));
-          for (const t of list) mine.delete(t.identifier);
+        const each = (f, more) => (e) => {
+          const real = fair && !!e.timeStamp;
+          const at = real ? e.timeStamp : now();
+          for (const t of [...e.changedTouches]) f({ id: t.identifier, x: t.clientX, y: t.clientY, at, real }, more);
         };
-        wx.onTouchStart((e) => {
-          const free = [];
-          for (const t of e.changedTouches) claim(t.clientX, t.clientY) ? mine.add(t.identifier) : free.push(t);
-          each("pointerdown", free);
-        });
-        wx.onTouchMove((e) => each("pointermove", [...e.changedTouches].filter((t) => !mine.has(t.identifier))));
-        wx.onTouchEnd(up("pointerup"));
-        wx.onTouchCancel(up("pointercancel"));
+        const begin = each(down);
+        wx.onTouchStart((e) => (tune(e), begin(e)));
+        wx.onTouchMove(each(move));
+        wx.onTouchEnd(each(up));
+        wx.onTouchCancel(each(up, true));
         if (typeof wx.onKeyDown === "function") attempt("键盘", () => (wx.onKeyDown((e) => fire("keydown", e)), wx.onKeyUp((e) => fire("keyup", e))));
       }
       const buzz = (type) => attempt("振动", () => wx.vibrateShort({ type, success() {
@@ -248,14 +267,14 @@ try {
           after();
           const no = (e) => {
             var _a2;
-            return /cancel/.test((_a2 = e == null ? void 0 : e.errMsg) != null ? _a2 : "") || (remark("分享菜单", e), tell("分享菜单没打开", "直接截图发回来就行"));
+            return /cancel/.test((_a2 = e == null ? void 0 : e.errMsg) != null ? _a2 : "") || (remark("分享菜单", e), trial ? tell("分享菜单没打开", "直接截图发回来就行") : tell("没存成", "可以直接截屏留着"));
           };
           wx.showShareImageMenu({ path: r.tempFilePath, needShowEntrance: false, success() {
           }, fail: no });
         },
-        fail: (e) => (after(), trouble("存成图片", e))
+        fail: (e) => (after(), trial ? trouble("存成图片", e) : (remark("存成图片", e), tell("没存成", "可以直接截屏留着")))
       });
-      return { cv, screen, born, remarks, troubles, tell, remark, trouble, attempt, size, P, makeCanvas, blends, ADD, round, dash, blank, Path, now, disk, ears, openSound, calm, awake, risky, rouse, hear, letGo, comeBack, pads, finger, listenTouch, buzz, load, stay, share };
+      return { cv, screen, born, remarks, troubles, tell, remark, trouble, attempt, trial, size, P, remeasure, onResize, makeCanvas, blends, ADD, round, dash, blank, Path, now, disk, ears, openSound, calm, awake, risky, rouse, fire, hear, letGo, comeBack, pads, finger, listenTouch, buzz, load, stay, share };
     })();
     $m["gl1.js"] = (() => {
       const { screen, makeCanvas, attempt, remark } = $m["plat.js"];
@@ -426,8 +445,1513 @@ try {
       }
       return { SHADOW, translate, CALLS, NAMES, quirk, gl1 };
     })();
+    $m["dom.js"] = (() => {
+      const { makeCanvas, now } = $m["plat.js"];
+      const vars = {};
+      const stir = { flow: true, lift: 0 };
+      const change = () => stir.flow = true;
+      const live = { flush() {
+      }, all: 0, risen: () => 0 };
+      const gliding = /* @__PURE__ */ new Set();
+      const parsed = /* @__PURE__ */ new Map();
+      const ONE = /([\w-]+)|#([\w-]+)|\.([\w-]+)|\[([\w-]+)(?:=['"]?([^\]'"]*)['"]?)?\]|:not\(([^)]+)\)|(:first-child)/g;
+      const one = (s) => {
+        const q = { tag: "", id: "", cls: [], attr: [], not: [], first: false };
+        for (const [, tag, id, cls, k, v, not, first] of s.matchAll(ONE)) {
+          if (tag) q.tag = tag;
+          if (id) q.id = id;
+          if (cls) q.cls.push(cls);
+          if (k) q.attr.push([k, v]);
+          if (not) q.not.push(one(not));
+          if (first) q.first = true;
+        }
+        return q;
+      };
+      function parse(s) {
+        if (!parsed.has(s))
+          parsed.set(
+            s,
+            s.split(",").map((t) => {
+              const out = [];
+              let near = false;
+              for (const p of t.trim().split(/\s+/)) p === ">" ? near = true : (out.push({ ...one(p), near }), near = false);
+              return out;
+            })
+          );
+        return parsed.get(s);
+      }
+      const has = (n, [k, v]) => k === "hidden" ? n.hidden : n.attr[k] !== void 0 && (v === void 0 || n.attr[k] === v);
+      const fits = (n, q) => (!q.tag || n.tag === q.tag) && (!q.id || n.id === q.id) && q.cls.every((c) => n.cls.has(c)) && q.attr.every((a) => has(n, a)) && !q.not.some((p) => fits(n, p)) && (!q.first || !!n.up && n.up.children[0] === n);
+      function climbs(n, chain, i) {
+        if (!fits(n, chain[i])) return false;
+        if (!i) return true;
+        if (chain[i].near) return !!n.up && climbs(n.up, chain, i - 1);
+        for (let q = n.up; q; q = q.up) if (climbs(q, chain, i - 1)) return true;
+        return false;
+      }
+      const matches = (n, chain) => climbs(n, chain, chain.length - 1);
+      const px = (v) => parseFloat(v) || 0;
+      class Css {
+        constructor(n) {
+          this.n = n;
+        }
+        setProperty(k, v) {
+          var _a;
+          const { n } = this;
+          if (k === "--feed") return void (stir.lift = px(v));
+          const box = n === html ? vars : (_a = n.vars) != null ? _a : n.vars = {};
+          const key = k.slice(2);
+          const val = String(v);
+          if (box[key] === val) return;
+          box[key] = val;
+          change();
+        }
+        set cssText(s) {
+          for (const [, k, v] of s.matchAll(/(--[\w-]+):([^;]+)/g)) this.setProperty(k, v);
+        }
+        // 只挪地方的，不用重新排版
+        set transform(s) {
+          const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(s);
+          [this.n.tx, this.n.ty] = m ? [+m[1], +m[2]] : [0, 0];
+        }
+        set transformOrigin(s) {
+          this.n.org = s.split(/\s+/).map((v) => px(v) / 100);
+        }
+        set left(s) {
+          this.n.along = px(s) / 100;
+        }
+        set opacity(v) {
+          if (this.n.dim === +v) return;
+          this.n.dim = +v;
+          this.n.stain();
+        }
+        set bottom(s) {
+          if (this.n.low === px(s)) return;
+          this.n.low = px(s);
+          change();
+        }
+      }
+      const kebab = (v) => String(v != null ? v : "");
+      class Node {
+        constructor(tag) {
+          Object.assign(this, { tag, kids: [], up: null, cls: /* @__PURE__ */ new Set(), attr: {}, heard: [], vars: null, tx: 0, ty: 0, org: null, along: 0, dim: 1, low: 0 });
+          Object.assign(this, { x: 0, y: 0, w: 0, h: 0, seen: 0, s: null, pic: null, layer: null, roll: null, full: 0, sc: 0 });
+          Object.assign(this, { off: false, still: false, dead: false, _value: "", _checked: false, onclick: null, oninput: null, onchange: null, tabIndex: 0, title: "", type: "" });
+          this.style = new Css(this);
+          const names = this.cls;
+          const put = (c, on) => {
+            if (names.has(c) === on) return;
+            on ? names.add(c) : names.delete(c);
+            change();
+          };
+          this.classList = {
+            add: (...l) => l.forEach((c) => put(c, true)),
+            remove: (...l) => l.forEach((c) => put(c, false)),
+            toggle: (c, on = !names.has(c)) => (put(c, !!on), !!on),
+            replace: (a, b) => names.has(a) && (put(a, false), put(b, true), true),
+            contains: (c) => names.has(c)
+          };
+        }
+        // 它画在哪一张图层上，那一张要重画
+        stain() {
+          for (let q = this; q; q = q.up) if (q.layer) return void (q.layer.stale = true);
+        }
+        get id() {
+          var _a;
+          return (_a = this.attr.id) != null ? _a : "";
+        }
+        set id(v) {
+          this.attr.id = v;
+          ids.set(v, this);
+          change();
+        }
+        get className() {
+          return [...this.cls].join(" ");
+        }
+        set className(v) {
+          const next = kebab(v).split(/\s+/).filter(Boolean);
+          if (next.length === this.cls.size && next.every((c) => this.cls.has(c))) return;
+          this.cls.clear();
+          next.forEach((c) => this.cls.add(c));
+          change();
+        }
+        get hidden() {
+          return this.off;
+        }
+        set hidden(v) {
+          if (this.off === !!v) return;
+          this.off = !!v;
+          change();
+        }
+        get inert() {
+          return this.still;
+        }
+        set inert(v) {
+          this.still = !!v;
+        }
+        get disabled() {
+          return this.dead;
+        }
+        set disabled(v) {
+          if (this.dead === !!v) return;
+          this.dead = !!v;
+          change();
+        }
+        get value() {
+          return this._value;
+        }
+        set value(v) {
+          this._value = v;
+          change();
+        }
+        get checked() {
+          return this._checked;
+        }
+        set checked(v) {
+          this._checked = !!v;
+          change();
+        }
+        get dataset() {
+          return { by: this.attr["data-by"] };
+        }
+        setAttribute(k, v) {
+          if (this.attr[k] === kebab(v)) return;
+          k === "id" ? this.id = v : k === "class" ? this.className = v : this.attr[k] = kebab(v);
+          change();
+        }
+        getAttribute(k) {
+          var _a;
+          return (_a = this.attr[k]) != null ? _a : null;
+        }
+        // ---------- 一家子 ----------
+        get children() {
+          return this.kids.filter((k) => k instanceof Node);
+        }
+        get firstChild() {
+          var _a;
+          return (_a = this.kids[0]) != null ? _a : null;
+        }
+        get lastChild() {
+          var _a;
+          return (_a = this.kids[this.kids.length - 1]) != null ? _a : null;
+        }
+        get firstElementChild() {
+          var _a;
+          return (_a = this.children[0]) != null ? _a : null;
+        }
+        get textContent() {
+          return this.kids.map((k) => k instanceof Node ? k.textContent : k).join("");
+        }
+        set textContent(v) {
+          const t = kebab(v);
+          if (this.kids.length === (t ? 1 : 0) && (!t || this.kids[0] === t)) return;
+          this.replaceChildren(...t ? [t] : []);
+        }
+        adopt(list) {
+          return list.filter((k) => k !== "").map((k) => {
+            if (typeof k !== "object") return String(k);
+            if (!(k instanceof Node)) k = leaf(k);
+            k.remove();
+            k.up = this;
+            return k;
+          });
+        }
+        append(...list) {
+          this.kids.push(...this.adopt(list));
+          change();
+        }
+        prepend(...list) {
+          this.kids.unshift(...this.adopt(list));
+          change();
+        }
+        replaceChildren(...list) {
+          const old = this.kids;
+          this.kids = [];
+          for (const k of old) if (k instanceof Node) k.up = null;
+          this.append(...list);
+        }
+        replaceWith(n) {
+          const { up } = this;
+          if (!up) return;
+          const i = up.kids.indexOf(this);
+          this.remove();
+          const [k] = up.adopt([n]);
+          up.kids.splice(i, 0, k);
+          change();
+        }
+        remove() {
+          if (!this.up) return;
+          const { kids } = this.up;
+          kids.splice(kids.indexOf(this), 1);
+          this.up = null;
+          change();
+        }
+        querySelectorAll(s) {
+          const list = parse(s);
+          const out = [];
+          const walk = (n) => {
+            for (const k of n.children) {
+              if (list.some((chain) => matches(k, chain))) out.push(k);
+              walk(k);
+            }
+          };
+          walk(this);
+          return out;
+        }
+        querySelector(s) {
+          var _a;
+          return (_a = this.querySelectorAll(s)[0]) != null ? _a : null;
+        }
+        // ---------- 事件 ----------
+        addEventListener(type, f, o) {
+          this.heard.push([type, f, o === true || !!(o == null ? void 0 : o.capture)]);
+        }
+        emit(type, e = {}) {
+          for (const [t, f] of [...this.heard]) if (t === type) f({ target: this, preventDefault() {
+          }, ...e });
+        }
+        click() {
+          press(this, 0);
+        }
+        focus() {
+          document.activeElement = this;
+        }
+        setPointerCapture() {
+        }
+        // ---------- 量尺寸：先把版排好再答 ----------
+        get on() {
+          live.flush();
+          return this.seen === live.all;
+        }
+        get offsetWidth() {
+          return this.on ? this.w : 0;
+        }
+        get offsetHeight() {
+          return this.on ? this.h : 0;
+        }
+        get clientWidth() {
+          return this.offsetWidth;
+        }
+        get clientHeight() {
+          return this.offsetHeight;
+        }
+        get scrollHeight() {
+          return this.on ? Math.max(this.full, this.h) : 0;
+        }
+        get offsetTop() {
+          var _a, _b;
+          if (!this.on) return 0;
+          let q = this.up;
+          while (q && !((_a = q.s) == null ? void 0 : _a.sc)) q = q.up;
+          return this.y - ((_b = q == null ? void 0 : q.y) != null ? _b : 0);
+        }
+        getBoundingClientRect() {
+          const none = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+          if (!this.on) return none;
+          const [x, y] = [this.x + this.tx, this.y + this.ty - live.risen(this)];
+          return { left: x, top: y, right: x + this.w, bottom: y + this.h, width: this.w, height: this.h };
+        }
+        get scrollTop() {
+          return this.sc;
+        }
+        set scrollTop(v) {
+          if (stir.flow) live.flush();
+          this.slide = null;
+          const to = Math.min(Math.max(0, this.full - this.h), Math.max(0, v));
+          if (to === this.sc) return;
+          this.sc = to;
+          Promise.resolve().then(() => this.emit("scroll"));
+        }
+        scrollTo({ top, behavior }) {
+          if (behavior !== "smooth") return void (this.scrollTop = top);
+          live.flush();
+          this.slide = { from: this.sc, to: Math.min(Math.max(0, this.full - this.h), Math.max(0, top)), at: now(), ms: 340 };
+          gliding.add(this);
+        }
+      }
+      const leaf = (c) => Object.assign(new Node("canvas"), { pic: c });
+      const ids = /* @__PURE__ */ new Map();
+      const html = new Node("html");
+      const document = {
+        documentElement: html,
+        body: new Node("body"),
+        activeElement: null,
+        hidden: false,
+        title: "",
+        createElement: (tag) => tag === "canvas" ? makeCanvas() : new Node(tag),
+        getElementById: (id) => {
+          var _a;
+          return (_a = ids.get(id)) != null ? _a : null;
+        },
+        querySelectorAll: (s) => document.body.querySelectorAll(s)
+      };
+      html.append(document.body);
+      function plant([tag, attr, ...kids]) {
+        const n = new Node(tag);
+        for (const [k, v] of Object.entries(attr)) {
+          if (k === "hidden") n.off = true;
+          else n.setAttribute(k, v);
+          if (k === "type") n.type = v;
+        }
+        n.append(...kids.map((k) => typeof k === "string" ? k : plant(k)));
+        return n;
+      }
+      function press(node, detail = 1) {
+        var _a, _b, _c;
+        const path = [];
+        for (let q = node; q; q = q.up) path.push(q);
+        if (path.some((q) => q.dead)) return;
+        let halt = false;
+        let kept = false;
+        const e = { type: "click", target: node, detail, preventDefault: () => kept = true, stopPropagation: () => halt = true };
+        const run = (q, early) => {
+          for (const [t, f, c] of [...q.heard]) if (t === "click" && c === early) f(e);
+        };
+        for (let i = path.length; i--; ) {
+          run(path[i], true);
+          if (halt) return;
+        }
+        for (const q of path) {
+          run(q, false);
+          (_a = q.onclick) == null ? void 0 : _a.call(q, e);
+          if (halt) return;
+        }
+        const tick = !kept && ((_b = path.find((q) => q.tag === "label")) == null ? void 0 : _b.querySelector("[type=checkbox]"));
+        if (tick) {
+          tick.checked = !tick.checked;
+          (_c = tick.onchange) == null ? void 0 : _c.call(tick, { target: tick });
+        }
+      }
+      return { vars, stir, live, gliding, parse, matches, Node, leaf, document, plant, press };
+    })();
+    $m["marks.js"] = (() => {
+      const { round, now } = $m["plat.js"];
+      const { document } = $m["dom.js"];
+      function sunk(t = now()) {
+        if (document.documentElement.cls.has("still")) return 0;
+        const p = t % 1600 / 1600;
+        if (p < 0.62) return 0;
+        const k = p < 0.76 ? (p - 0.62) / 0.14 : (1 - p) / 0.24;
+        return k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      }
+      const shape = (g, x, y, w, h, r, fill) => {
+        g.beginPath();
+        round(g, x, y, w, h, r);
+        g.fillStyle = fill;
+        g.fill();
+      };
+      function keycap(g, n) {
+        const { x, y, w, h, s } = n;
+        const d = s.beat ? s.deep * sunk() : 0;
+        if (s.deep) {
+          shape(g, x, y + s.deep, w, h, s.r, s.col);
+          shape(g, x, y + d, w, h, s.r, s.col);
+          shape(g, x + 2, y + d + 2, w - 4, h - 4, s.r - 2, s.face);
+        } else {
+          g.beginPath();
+          round(g, x + 1, y + 1, w - 2, h - 2, s.r - 1);
+          g.strokeStyle = s.col;
+          g.lineWidth = 2;
+          g.stroke();
+        }
+        n.sink = d;
+        if (n.glyph === void 0) return;
+        const k = (s.deep ? w > 40 ? 26 : 16 : 15) / 24;
+        g.save();
+        g.translate(x + w / 2, y + d + h / 2);
+        g.rotate(n.glyph * Math.PI / 180);
+        g.scale(k, k);
+        g.fillStyle = s.col;
+        g.beginPath();
+        g.moveTo(-6.5, -9.5);
+        g.lineTo(9.5, 0);
+        g.lineTo(-6.5, 9.5);
+        g.closePath();
+        g.fill();
+        g.restore();
+      }
+      const dot = (g, x, y, r, fill) => {
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fillStyle = fill;
+        g.fill();
+      };
+      function slider(g, n, c) {
+        const { x, y, w, h } = n;
+        g.fillStyle = c.ink;
+        g.fillRect(x, y + h / 2 - 1, w, 2);
+        const at = x + 10 + (w - 20) * Math.min(1, Math.max(0, +n._value || 0));
+        const mine = n.id === "o-music";
+        dot(g, at, y + h / 2, 10, mine ? c.b : c.a);
+        if (mine) dot(g, at, y + h / 2, 5, c.paper);
+      }
+      function tick(g, { x, y, w, h }, color) {
+        g.strokeStyle = color;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x + w / 2, y + h / 2, w / 2 - 1, 0, Math.PI * 2);
+        g.stroke();
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x, y + h / 2);
+        g.lineTo(x + w, y + h / 2);
+        g.moveTo(x + w / 2, y);
+        g.lineTo(x + w / 2, y + h);
+        g.stroke();
+      }
+      function disc(g, { x, y, w, h }) {
+        const [a, b, r] = [x + w / 2, y + h / 2, w / 2];
+        dot(g, a, b, r * 0.84, "#1b3fd1");
+        dot(g, a, b, r * 0.62, "#f4f7f9");
+        dot(g, a, b, r * 0.46, "#f54352");
+      }
+      return { sunk, keycap, slider, tick, disc };
+    })();
+    $m["dress.js"] = (() => {
+      const { P, round } = $m["plat.js"];
+      const { document, vars } = $m["dom.js"];
+      const { keycap, disc, slider, tick } = $m["marks.js"];
+      const $ = (id) => document.getElementById(id);
+      const num = (v) => parseFloat(v) || 0;
+      const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+      const DAY = { paper: "#f4f7f9", a: "#ff4655", b: "#1b45d6", ink: "#1b1347", field: "#1b45d6", rim: "#1b45d6", fg: "#f4f7f9" };
+      const tint = (hex, a) => "rgba(".concat([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(","), ",").concat(a, ")");
+      function palette() {
+        const c = { ...DAY, W: P.W, H: P.H, top: P.top, under: P.under, right: P.right, foot: P.foot };
+        for (const k in DAY) if (vars[k]) c[k] = vars[k];
+        for (const k of ["band", "lane", "nx", "ny", "nw"]) c[k] = num(vars[k]);
+        if (c.rim === "transparent") c.rim = null;
+        c.edge = vars.blend === "screen" ? tint(c.ink, 0.45) : "";
+        c.key = Object.values(c).join();
+        c.sign = Math.min(c.W * 0.3, c.H * 0.42);
+        c.poster = Math.min(c.H * 0.62, c.W * 1.22, c.H - c.under - c.foot - 206);
+        c.side = Math.max(c.poster * 5 / 7, 286);
+        c.tile = Math.min((c.W - 32 - 24) / 4, 150);
+        c.wide = 4 * c.tile + 24;
+        return c;
+      }
+      const own = (n, k) => {
+        var _a;
+        for (let q = n; q; q = q.up) if (((_a = q.vars) == null ? void 0 : _a[k]) !== void 0) return q.vars[k];
+        return void 0;
+      };
+      const FILL = { l: 0, t: 0, r: 0, b: 0 };
+      const NONE = { off: true };
+      const WALL = "#b9bdc6";
+      const DARK = "#17132e";
+      const busy = () => !$("b-dead").hidden || !$("hint").hidden;
+      const covered = () => !$("menu").hidden || !$("help").hidden;
+      const cardX = (c, n) => {
+        const many = num(own(n, "n")) || 2;
+        const s = Math.min(c.W * 0.34, c.H * 0.46, c.W * 0.92 / many);
+        return { s, l: c.W / 2 - s * (many / 2 - 0.04) };
+      };
+      const lined = (c) => c.edge ? [1.5, c.edge] : null;
+      const RULES = [
+        ["html, body", (c) => ({ w: c.W, h: c.H, col: c.ink, pe: "none" })],
+        [".sr, #live, #no-gl, #gl, #t-who, claude-share", NONE],
+        ["h1, h2, h3, h4, b", { fw: 1 }],
+        ["button", { dir: "text", ta: "center", vc: true, p: [9, 14], minH: 44, r: 2 }],
+        [".big", (c) => ({ bg: c.ink, col: c.paper, fw: 1, p: [9, 26], sink: 2 })],
+        [".row", { dir: "row", wrap: true, gap: 8, align: "center" }],
+        [".row button:not(.big), .col button:not(.big)", { fw: 1 }],
+        ["kbd", { fs: 11, fw: 1 }],
+        [".foot", { fs: 14 }],
+        ["#board", { abs: FILL, pe: "auto" }],
+        // ---------- 玩一关 ----------
+        ["#play", (c) => ({ abs: FILL, col: c.fg })],
+        ["#play button, #play .hint", { pe: "auto" }],
+        [".tags", { abs: FILL }],
+        [".tags span", { lay: true, bleed: 8, abs: { l: 0, t: 0 }, p: [1, 8], r: 2, fs: 14, lh: 1.5, fw: 1 }],
+        [".tags .who", (c) => ({ shift: [-0.5, -1, 0, -5], bg: c.ink, col: c.paper, paint: (g, n) => spike(g, n.x + n.w / 2, n.y + n.h - 1, 0, 5, c.ink) })],
+        [".tags .what", (c) => ({ shift: [-0.5, 0, 0, 4], bg: c.ink, col: c.paper })],
+        [".tags .side", (c) => ({ shift: [0, -0.5, 9, 0], paint: (g, n) => spike(g, n.x + 1, n.y + n.h / 2, 1, 6, c.ink) })],
+        [".slug", (c) => ({ lay: true, bleed: 3, abs: { l: c.nx + c.nw + 18, t: c.ny - 3 }, maxW: c.right - c.nx - c.nw - 24 })],
+        ["#play.soft .slug", (c) => ({ abs: { l: c.nx, t: c.ny - 3 }, maxW: c.right - c.nx - 8 })],
+        [".nm", (c) => ({ fs: 20, lh: 1.2, halo: c.rim })],
+        [".rule", (c) => ({ m: [4, 0, 0], fs: 14, halo: c.rim })],
+        [".rule span", { keep: true }],
+        [".rule.new", (c) => ({ fit: true, m: [6, 0, 0], p: [3, 10], bg: c.fg, col: c.field, fw: 1, halo: null })],
+        [".note", (c, n) => n.kids.length ? { lay: true, bleed: 3, fade: 300, abs: { b: c.band + 14 }, dir: "text", maxW: c.W - 32, ta: "center", fs: 15, fw: 1, p: [6, 14], r: 2, bal: true, keep: true, halo: c.rim, op: busy() ? 0 : 1 } : NONE],
+        [".note.now", (c) => ({ bg: c.paper, col: c.ink, halo: null, bd: lined(c) })],
+        [".then", { atom: true, dir: "row", align: "center", m: [0, 0, 0, 3] }],
+        [".dead", (c) => ({ lay: true, bleed: 3, abs: { b: c.band + 12 }, bg: c.ink, col: c.paper, ring: [2, c.paper], fw: 1, sink: 2 })],
+        // 矮屏幕上，提示框盖住关名，把棋盘让出来
+        [".hint", (c) => ({ lay: true, abs: c.H <= 700 ? { l: 14, r: 14, t: c.under } : { l: 14, r: 14, b: c.band + 12 }, bg: c.paper, col: c.ink, p: [16, 18], r: 2, bd: lined(c) })],
+        [".hint p", { keep: true, bal: true, minH: 48, vc: true }],
+        [".hint .row", { m: [10, 0, 0] }],
+        [".hint .big", { p: [9, 14] }],
+        [".hint button:not(.big)", (c) => ({ bd: [1.5, c.ink] })],
+        ["#play.quiet .note:not(.won), #play.quiet .hint, #play.quiet .dead", { op: 0, fade: 350 }],
+        // ---------- 底下那条纸 ----------
+        [".band", (c) => ({ abs: { l: 0, r: 0, b: 0 }, h: c.band, col: c.ink })],
+        [".band.lay", (c) => ({ lay: true, flat: c.paper, z: 3 })],
+        ["#strip", (c) => ({ lay: true, tape: true, abs: { l: 0, t: 0 }, w: c.W, h: c.lane })],
+        [".desk", (c) => ({ lay: true, fade: 350, abs: { l: 0, r: 0, b: c.foot }, h: 58, p: [0, 12, 8], dir: "row", just: "between", align: "center" })],
+        [".count", { dir: "text", minW: 52, fs: 22, fw: 1, lh: 1.1 }],
+        [".count small", { fs: 12, fw: 0, il: 3 }],
+        [".tools", { dir: "row" }],
+        [".tools button", { fs: 14, fw: 1, p: [9, 9], pe: "auto" }],
+        [".tools kbd", NONE],
+        [".soft #strip, .soft #p-count, .soft #b-undo, .soft #b-restart, .soft #b-hint, .band:not(.soft) #b-skip, .passed #b-skip", NONE],
+        [".soft .tools", { grow: 1, just: "between" }],
+        [".soft #b-menu", { m: [0, 0, 0, "auto"] }],
+        [".band.quiet .desk", { op: 0 }],
+        ["#b-next, #s-stop", (c) => ({ lay: true, pe: "auto", abs: { r: 12, t: c.lane / 2 }, shift: [0, -0.5, 0, 0] })],
+        [".lesson", (c) => ({ lay: true, abs: { l: 16, r: 16, t: 0 }, h: c.lane, just: "center", align: "center", gap: 8, fs: 16, lh: 1.45, fw: 1 })],
+        [".lesson button", { pe: "auto", fs: 16 }],
+        ["#x-text", { maxW: 496 }],
+        ["#x-do", (c, n) => n.kids.length ? { dir: "row", align: "center", gap: 12, fw: 1 } : NONE],
+        // 过了以后：话占一行，两排按键和按钮并着放
+        [".passed .lesson", { dir: "row", wrap: true, just: "center", vj: "center", align: "center", gap: [6, 12] }],
+        [".passed #x-text", { whole: true, ta: "center" }],
+        [".passed .big", { p: [9, 16] }],
+        // 键帽：会自己一下一下地按
+        [".keycap", (c) => ({ lay: true, pe: "auto", bleed: 7, w: 54, h: 40, r: 8, fs: 14, fw: 1, dir: "text", ta: "center", vc: true, lh: 1, deep: 5, beat: true, face: c.paper, paint: keycap })],
+        [".note .keycap", { w: 32, h: 28, m: [0, 0, 3, 7], r: 6, deep: 3 }],
+        [".note .word", { w: void 0, p: [0, 9] }],
+        ["#x-do .word", { w: void 0, p: [0, 14], fs: 16 }],
+        ["#x-do.both", { dir: "col", align: "start", gap: 4 }],
+        [".both > div", { dir: "row", align: "center", gap: 4, h: 28, fs: 14 }],
+        [".both b", { w: 64 }],
+        [".both .keycap, .both i", (c) => ({ lay: false, pe: "none", bleed: 0, w: 26, h: 24, r: 5, m: 0, deep: 0, beat: false, col: c.b, dir: "text", ta: "center", vc: true })],
+        [".both > :first-child .keycap", (c) => ({ col: c.a })],
+        // ---------- 标题、章名 ----------
+        ["#title", { abs: FILL }],
+        ["#title button", { pe: "auto" }],
+        ["#title .under", (c) => ({ lay: true, bleed: 2, abs: { l: c.W / 2 - c.sign * 1.03, r: 12, t: c.H * 0.232 + c.sign } })],
+        ["#title .tag", { fs: 20, fw: 1, lh: 1.2 }],
+        ["#title .lead", { m: [11, 0, 0], fs: 16, lh: 1.55, dir: "col" }],
+        ["#title .lead span", { dir: "text", bal: true }],
+        ["#title u", (c) => ({ ul: [c.a, 3, 4] })],
+        ["#title .it", (c) => ({ ul: [c.b, 3, 4] })],
+        ["#title .row", (c) => ({ m: [clamp(c.H * 0.028, 12, 30), 0, 0, -1], gap: 0 })],
+        ["#title .row button:not(.big), #menu .row button:not(.big)", { p: [9, 9] }],
+        ["#title .row .big, #menu .row .big", { p: [9, 20], m: [0, 6, 0, 0] }],
+        ["#title .foot", (c) => ({ lay: true, abs: { l: c.W / 2 - c.sign * 1.03, b: clamp(c.H * 0.034, 16, 36) + c.foot }, fs: 15, fw: 1 })],
+        ["#card", { abs: FILL }],
+        ["#card .words", (c, n) => ({ lay: true, abs: { l: cardX(c, n).l, r: 14, t: c.H * 0.42 + cardX(c, n).s * 0.6 } })],
+        ["#c-name", { fs: 14, fw: 1 }],
+        ["#c-line", (c, n) => ({ fs: 20, fw: 1, lh: 1.3, keep: true, maxW: Math.max(cardX(c, n).s * 2, 260) })],
+        ["#c-tile", { m: [14, 0, 0] }],
+        ["#card .foot", (c, n) => ({ lay: true, abs: { l: cardX(c, n).l, b: clamp(c.H * 0.04, 20, 40) + c.foot } })],
+        // ---------- 过关 ----------
+        ["#win", (c) => ({ abs: FILL, pe: "auto", sc: true, col: c.fg, just: "center", align: "start", gap: 14, p: [c.under, 0, c.foot + 14, (c.W - c.side) / 2] })],
+        [".sheet", (c) => ({ w: c.poster * 5 / 7, h: c.poster })],
+        ["#w-sheet", (c, n) => ({ abs: FILL, ...n.kids.length && { lay: true, bleed: 40, shadow: 0.22 } })],
+        [".sheet canvas", { abs: FILL, lay: true, raw: true }],
+        ["#w-head", (c) => ({ abs: { l: -1, t: c.poster * 0.635 }, w: 2, h: c.poster * 0.215, lay: true, flat: c.ink })],
+        ["#win .side", (c) => ({ lay: true, bleed: 3, w: c.side })],
+        ["#win h2", (c) => ({ fs: 22, lh: 1.2, halo: c.rim })],
+        ["#w-stat", (c) => ({ m: [0, 0, 10], halo: c.rim })],
+        // 四个按钮尽量排在一行：大的最宽 112，另外三个各四个字
+        ["#win .col", (c) => ({ dir: "row", wrap: true, gap: [2, clamp((c.side - 292) / 3 - 5.5, 9, 20)], align: "center" })],
+        ["#win .col button:not(.big)", (c) => ({ p: [9, 5, 9, 0], halo: c.rim })],
+        ["#win .big", (c) => ({ bg: c.fg, col: c.field, p: [9, 18], minW: 97 })],
+        ["#w-extra:not(.big)", (c) => ({ p: [7, 10], m: [2, 0], bd: [1.5, c.fg] })],
+        ["#win.few #w-save, #win.few #w-wav", NONE],
+        // ---------- 整首组曲 ----------
+        ["#suite", (c) => ({ abs: FILL, col: c.fg })],
+        [".hang", (c, n) => ({ abs: { l: 0, r: 0, t: Math.max(0, c.under - 16), b: n.low }, cols: num(own(n, "n")) || 1, cell: [num(own(n, "w")), num(own(n, "w")) * 1.4], gap: num(own(n, "g")), align: "center", just: "center" })],
+        [".hang i", (c) => ({ lay: true, zoom: 1, bd: [1, tint(c.fg, 0.34), [3, 3]] })],
+        [".hang i.now", (c, n) => ({ zoom: num(own(n, "z")) || 1.4, z: 2, shadow: 0.4, bleed: 24 })],
+        [".hang i.done", { bd: null }],
+        [".hang canvas", { abs: FILL, lay: true, raw: true }],
+        [".coda", (c) => ({ lay: true, pe: "auto", abs: { l: 0, r: 0, b: 0 }, minH: c.band, bg: c.paper, col: c.ink, z: 4, p: [12, 20, 12 + c.foot], just: "center", align: "start", gap: 6 })],
+        ["#s-text", { fw: 1, fs: 16, bal: true, keep: true }],
+        [".coda .row", { cols: 2, gap: [0, 22], dir: "row" }],
+        [".coda .row button:not(.big)", { p: [9, 0], ta: "left" }],
+        // ---------- 海报墙 ----------
+        ["#wall", { abs: FILL, pe: "auto", sc: true, lay: true, flat: WALL, col: DARK }],
+        ["#wall header", (c) => ({ lay: true, pin: "top", z: 1, dir: "row", wrap: true, align: "center", gap: [0, 14], p: [c.top - 6, (c.W - c.wide) / 2, 4], bg: WALL })],
+        ["#wall h2", { fs: 20, lh: 1 }],
+        ["#l-back", (c) => ({ fw: 1, p: [9, 0, 9, 14], m: [0, Math.max(0, c.W - c.right - (c.W - c.wide) / 2), 0, "auto"] })],
+        ["#l-vols", { dir: "row", m: [0, 0, 0, -14] }],
+        ["#l-vols button", { fw: 1 }],
+        ["#l-vols [aria-current='true']", { paint: (g, n) => (g.fillStyle = DARK, g.fillRect(n.x + 14, n.y + n.h - 10, n.w - 28, 3)) }],
+        ["#l-key", { dir: "row", align: "center", gap: 7, m: [0, 0, 0, "auto"], fs: 14 }],
+        ["#l-grid", (c) => ({ align: "center", p: [4, 0, 40 + c.foot] })],
+        [".vol", (c) => ({ w: c.wide, gap: 13, p: [14, 0, 10] })],
+        [".vh", { lay: true, dir: "row", align: "center", gap: 14 }],
+        [".vh h3", { fs: 22, lh: 1.3 }],
+        [".vh button", { m: [0, 0, 0, "auto"], p: [9, 0, 9, 14], fw: 1 }],
+        [".ch", (c) => ({ lay: true, cols: 4, cell: [c.tile, c.tile * 1.4], gap: 8 })],
+        [".ch ul", { contents: true }],
+        [".ch button", (c) => ({ dir: "col", p: 0, w: c.tile, h: c.tile * 1.4 })],
+        [".ch .thumb", (c, n) => ({ abs: FILL, bg: own(n, "pp") })],
+        [".cap", (c, n) => ({ abs: { l: c.tile * 0.06, b: c.tile * 0.07 }, col: own(n, "pb"), fs: clamp(c.tile * 0.1, 11, 16), fw: 1, lh: 1 })],
+        [".cover .cap", (c, n) => ({ col: own(n, "pi") })],
+        [".cap small", (c) => c.tile > 88 ? { fs: clamp(c.tile * 0.1, 11, 16) * 0.84, op: 0.8, ir: 5 } : NONE],
+        [".ch [aria-disabled] .cap", { op: 0.65 }],
+        [".best", (c, n) => ({ abs: { r: c.tile * 0.06, b: c.tile * 0.07 }, w: clamp(c.tile * 0.1, 10, 15), h: clamp(c.tile * 0.1, 10, 15), paint: (g) => tick(g, n, own(n, "pb")) })],
+        ["#l-key .best", (c, n) => ({ abs: null, w: 13, h: 13, paint: (g) => tick(g, n, DARK) })],
+        [".end", { lay: true, dir: "row", align: "center", just: "center", paint: (g, n) => {
+          const [b] = n.flow;
+          g.fillStyle = tint(DARK, 0.35);
+          g.fillRect(n.x, n.y + n.h / 2 - 0.75, b.x - n.x - 20, 1.5);
+          g.fillRect(b.x + b.w + 20, n.y + n.h / 2 - 0.75, n.x + n.w - b.x - b.w - 20, 1.5);
+        } }],
+        [".last", (c) => ({ w: clamp(c.tile * 0.78, 88, 120), h: clamp(c.tile * 0.78, 88, 120), r: 60, p: 0, bg: DARK, col: "#f4f7f9", fs: clamp(c.tile * 0.15, 16, 22) })],
+        [".last.done", { bg: "#f4f7f9", col: DARK, paint: disc }],
+        [".last[aria-disabled]", { bg: null, col: DARK, bd: [1.5, DARK, [4, 4]], op: 0.6 }],
+        // ---------- 弹窗 ----------
+        [".modal", (c) => ({ abs: FILL, pe: "auto", lay: true, flat: "rgba(10,10,24,0.42)", z: 5, just: "center", align: "center", p: [c.under, 16, c.foot + 16] })],
+        [".modal > *", (c) => ({ lay: true, sc: true, flat: c.paper, col: c.ink, w: Math.min(420, c.W - 32), maxH: c.H - c.under - c.foot - 16, p: [26, 28] })],
+        [".modal form > *", { lay: true }],
+        [".modal h2", { fs: 26, m: [0, 0, 12] }],
+        [".modal label", { dir: "row", align: "center", gap: 14, minH: 44, fw: 1, bal: true }],
+        [".modal input[type=range]", (c) => ({ grow: 1, w: void 0, minW: 80, h: 28, pe: "auto", paint: (g, n) => slider(g, n, c) })],
+        [".modal .chk input", (c) => ({ w: 20, h: 20, paint: (g, n) => check(g, n, c) })],
+        [".modal .row", { m: [18, 0, 0] }],
+        ["#menu .row", { gap: 0 }],
+        ["#m-lost", { m: [8, 0, 0], fs: 14, bal: true, keep: true }],
+        ["#m-reset", (c) => ({ m: [16, 0, 0], p: [10, 0, 0], fs: 14, ta: "left", r: 0, paint: (g, n) => (g.fillStyle = tint(c.ink, 0.22), g.fillRect(n.x, n.y, n.w, 1.5)) })],
+        ["#m-check, #m-seen", { p: [6, 0], fs: 14, ta: "left", r: 0 }],
+        // ---------- 怎么玩 ----------
+        [".modal .book", { p: [20, 20, 0] }],
+        [".book h2, .book .show, .book .keys, .book h3, .book li, .book #h-now", { lay: true }],
+        [".show", { dir: "row", just: "center", align: "center", gap: 14, m: [0, 0, 12], p: [16, 14], bg: "#1d1043", col: "#f4f7f9", fw: 1 }],
+        // 窄手机上，演示的棋盘让一让：两排按键宽 154，左右留白和间距 82，一个都不能切掉
+        ["#h-board", (c, n) => {
+          var _a;
+          const w = Math.min(120, Math.min(420, c.W - 32) - 236);
+          return { w, h: w * ((_a = n.tall) != null ? _a : 1), paint: n.sketch };
+        }],
+        [".show .both > div", { m: [6, 0, 0], fs: 14 }],
+        [".show .both .keycap, .show .both i", { col: "#f4f7f9", face: "#1d1043" }],
+        [".book ol, .book ul", { p: [0, 0, 0, 21] }],
+        [".book li", { dir: "text", m: [0, 0, 6], p: [4, 8], r: 2, bleed: 20, paint: (g, n) => bullet(g, n) }],
+        [".book li b", { fs: 17 }],
+        [".tile", (c, n) => ({ atom: true, w: 26 * n.wide, h: 26, m: [0, 8, 0, 0], paint: n.sketch })],
+        ["#c-tile .tile", (c, n) => ({ w: 52 * n.wide, h: 52, m: 0 })],
+        ["#h-rules b", { block: true }],
+        ["#h-rules .on", (c) => ({ bg: tint(c.ink, 0.11) })],
+        [".book h3", { m: [10, 0, 2], fs: 15 }],
+        [".book .keys", { dir: "text", m: [8, 0, 0], fs: 14 }],
+        [".book .keys kbd", (c) => ({ atom: true, m: [0, 5, 0, 0], p: [3, 6], bd: [1.5, c.ink], r: 4, lh: 1 })],
+        [".book .keys span", { ir: 14 }],
+        ["#h-now", { m: [4, 8], fw: 1 }],
+        [".modal .book .row", (c) => ({ lay: true, bleed: 40, pin: "bottom", z: 6, m: 0, p: [12, 0, 20], bg: c.paper })],
+        [".cue", (c, n) => n.up.up.cls.has("more") ? { abs: { l: 0, r: 0, t: -38 }, h: 38, fs: 13, fw: 1, ta: "center", p: [18, 0, 0], pe: "none", paint: (g, q) => fade(g, q, c.paper) } : NONE],
+        ["#toast", (c) => ({ lay: true, abs: { t: c.under + 4 }, maxW: c.W - 28, bg: c.ink, col: c.paper, p: [9, 18], fw: 1, r: 2, z: 9, bal: true, keep: true, ta: "center" })],
+        ["#toast.low", (c) => ({ abs: { b: c.foot + 22 } })],
+        ["#exam", { lay: true, raw: true, abs: FILL, pe: "auto", z: 8 }],
+        ["#title .under, #title .foot, .note, .dead, .hint, .slug, .tags, .desk, .lesson", () => covered() ? NONE : {}]
+      ];
+      function spike(g, x, y, dir, r, color) {
+        g.fillStyle = color;
+        g.beginPath();
+        if (dir) g.moveTo(x, y - r), g.lineTo(x - r, y), g.lineTo(x, y + r);
+        else g.moveTo(x - r, y), g.lineTo(x, y + r), g.lineTo(x + r, y);
+        g.closePath();
+        g.fill();
+      }
+      function fade(g, n, paper) {
+        const q = g.createLinearGradient(0, n.y, 0, n.y + n.h);
+        q.addColorStop(0, tint(paper, 0));
+        q.addColorStop(0.55, paper);
+        g.fillStyle = q;
+        g.fillRect(n.x, n.y, n.w, n.h);
+        const [x, y] = [n.x + n.w / 2 + 37, n.y + n.h - 10];
+        g.fillStyle = n.s.col;
+        g.beginPath();
+        g.moveTo(x - 5, y - 3);
+        g.lineTo(x + 5, y - 3);
+        g.lineTo(x, y + 3);
+        g.fill();
+      }
+      function bullet(g, n) {
+        const i = n.up.children.indexOf(n) + 1;
+        const { fs } = n.s;
+        const y = n.lines[0].y + n.lines[0].h / 2;
+        g.fillStyle = n.s.col;
+        if (n.up.tag === "ol") {
+          g.font = "".concat(fs, "px sans-serif");
+          g.textAlign = "right";
+          g.fillText("".concat(i, "."), n.x - 4, y + fs * 0.37);
+          g.textAlign = "left";
+          return;
+        }
+        g.beginPath();
+        g.arc(n.x - 7, y, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      function check(g, n, c) {
+        const { x, y, w, h } = n;
+        g.beginPath();
+        round(g, x + 1, y + 1, w - 2, h - 2, 3);
+        if (!n._checked) {
+          g.strokeStyle = tint(c.ink, 0.6);
+          g.lineWidth = 1.5;
+          g.stroke();
+          return;
+        }
+        g.fillStyle = c.b;
+        g.fill();
+        g.strokeStyle = c.paper;
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.moveTo(x + w * 0.25, y + h * 0.52);
+        g.lineTo(x + w * 0.43, y + h * 0.7);
+        g.lineTo(x + w * 0.76, y + h * 0.32);
+        g.stroke();
+      }
+      return { DAY, tint, palette, RULES };
+    })();
+    $m["box.js"] = (() => {
+      var _a;
+      const { P, round, dash, makeCanvas } = $m["plat.js"];
+      const { document, stir, live, parse, matches } = $m["dom.js"];
+      const { RULES, palette } = $m["dress.js"];
+      const book = { id: {}, cls: {}, tag: {} };
+      let count = 0;
+      for (const [sel, p] of RULES)
+        for (const chain of parse(sel)) {
+          const q = chain[chain.length - 1];
+          const [shelf, k] = q.id ? [book.id, q.id] : q.cls.length ? [book.cls, q.cls[0]] : [book.tag, q.tag];
+          (shelf[k] = (_a = shelf[k]) != null ? _a : []).push({ chain, p, i: count++ });
+        }
+      const PASS = ["col", "fs", "fw", "lh", "ta", "halo", "pe", "keep", "bal", "z"];
+      const BASE = { fs: 15, fw: 0, lh: 1.6, ta: "left", pe: "auto", z: 0 };
+      let c = null;
+      const four = (v) => {
+        var _a2, _b;
+        return Array.isArray(v) ? [v[0], v[1], (_a2 = v[2]) != null ? _a2 : v[0], (_b = v[3]) != null ? _b : v[1]] : [v != null ? v : 0, v != null ? v : 0, v != null ? v : 0, v != null ? v : 0];
+      };
+      function styled(n, up) {
+        var _a2, _b, _c, _d;
+        const s = {};
+        for (const k of PASS) s[k] = up[k];
+        const own = [...(_a2 = book.tag[""]) != null ? _a2 : [], ...(_b = book.tag[n.tag]) != null ? _b : [], ...(_c = book.id[n.id]) != null ? _c : []];
+        for (const k of n.cls) if (book.cls[k]) own.push(...book.cls[k]);
+        if (own.length > 1) own.sort((a, b) => a.i - b.i);
+        for (const r of own) if (matches(n, r.chain)) Object.assign(s, typeof r.p === "function" ? r.p(c, n) : r.p);
+        s.dir = (_d = s.dir) != null ? _d : n.kids.some((k) => typeof k === "string") ? "text" : "col";
+        return seal(s);
+      }
+      const seal = (s) => {
+        var _a2, _b;
+        return s.P = four(s.p), s.M = four(s.m), s.G = Array.isArray(s.gap) ? s.gap : [(_a2 = s.gap) != null ? _a2 : 0, (_b = s.gap) != null ? _b : 0], s;
+      };
+      const ghost = (up, t) => {
+        const s = { dir: "text" };
+        for (const k of PASS) s[k] = up[k];
+        return { tag: "", s: seal(s), flow: [t], float: [], kids: [], cls: /* @__PURE__ */ new Set(), x: 0, y: 0, w: 0, h: 0, tx: 0, ty: 0, dim: 1 };
+      };
+      function tree(n, up) {
+        const s = n.s = styled(n, up);
+        if (s.off) return false;
+        n.seen = live.all;
+        n.flow = [];
+        n.float = [];
+        for (const k of n.kids) {
+          if (typeof k === "string") n.flow.push(s.dir === "text" ? k : ghost(s, k));
+          else if (!k.off && tree(k, s)) k.s.contents ? (n.flow.push(...k.flow), n.float.push(...k.float)) : (k.s.abs ? n.float : n.flow).push(k);
+        }
+        return true;
+      }
+      const far = (v) => v === "auto" ? 0 : v;
+      const mx = (k) => far(k.s.M[1]) + far(k.s.M[3]);
+      const my = (k) => k.s.M[0] + k.s.M[2];
+      const face = (s) => "".concat(s.fw ? "bold " : "").concat(s.fs, "px sans-serif");
+      let pen = null;
+      const widths = {};
+      function wide(t, f) {
+        var _a2;
+        const shelf = (_a2 = widths[f]) != null ? _a2 : widths[f] = {};
+        if (shelf[t] === void 0) {
+          pen = pen != null ? pen : makeCanvas().getContext("2d");
+          pen.font = f;
+          shelf[t] = pen.measureText(t).width;
+        }
+        return shelf[t];
+      }
+      const span = (t, s) => {
+        var _a2;
+        const f = face(s);
+        let w = 0;
+        for (const u of (_a2 = t.match(/[\w.<>,/~%-]+|[^]/gu)) != null ? _a2 : []) w += wide(u, f);
+        return w;
+      };
+      const HANG = "，。：；、！？）」》…";
+      function units(t, keep) {
+        var _a2;
+        const out = [];
+        let glue = false;
+        for (const u of (_a2 = t.match(/[\w.<>,/~%-]+|[^]/gu)) != null ? _a2 : []) {
+          const last = out[out.length - 1];
+          if (u === "\n" || last === void 0 || last === "\n") {
+            out.push(u);
+            glue = u === " ";
+            continue;
+          }
+          const stick = glue || u === " " || HANG.includes(u) || /[「（《]$/.test(last) || keep && u !== " " && !/[，。；：、！？…」\s]$/.test(last);
+          stick ? out[out.length - 1] += u : out.push(u);
+          glue = u === " ";
+        }
+        return out;
+      }
+      function spill(n, out = []) {
+        for (const k of n.flow) {
+          if (typeof k === "string") out.push({ t: k, s: n.s });
+          else if (k.s.atom) {
+            measure(k, 1e4, false);
+            out.push({ k });
+          } else {
+            if (k.s.block) out.push({ br: true });
+            if (k.s.il) out.push({ gap: k.s.il });
+            spill(k, out);
+            if (k.s.ir) out.push({ gap: k.s.ir });
+            if (k.s.block) out.push({ br: true });
+          }
+        }
+        return out;
+      }
+      function lines(items, width) {
+        const out = [];
+        out.cut = 0;
+        let L = { bits: [], w: 0 };
+        const push = () => {
+          const end = L.bits[L.bits.length - 1];
+          if ((end == null ? void 0 : end.t) === " ") L.bits.pop(), L.w -= end.w;
+          out.push(L);
+          L = { bits: [], w: 0 };
+        };
+        const add = (bit, tied) => {
+          if (L.bits.length && !tied && L.w + bit.w > width + 0.5) push();
+          if (bit.t === " " && !L.bits.length) return;
+          const last = L.bits[L.bits.length - 1];
+          if ((last == null ? void 0 : last.t) && bit.t && last.s === bit.s) last.t += bit.t, last.w += bit.w;
+          else L.bits.push(bit);
+          L.w += bit.w;
+        };
+        for (const q of items) {
+          if (q.br) L.bits.length && push();
+          else if (q.gap) add({ w: q.gap }, true);
+          else if (q.k) add({ k: q.k, w: q.k.w + mx(q.k) });
+          else
+            units(q.t, q.s.keep).forEach((u, i) => {
+              if (u === "\n") return push();
+              const w = span(u, q.s);
+              const tied = !i && HANG.includes(u[0]);
+              if (w > width && u.length > 1) {
+                out.cut++;
+                for (const v of units(u, false)) add({ t: v, w: span(v, q.s), s: q.s });
+              } else add({ t: u, w, s: q.s }, tied);
+            });
+        }
+        if (L.bits.length || !out.length) push();
+        return out;
+      }
+      function pour(n, width) {
+        const items = spill(n);
+        let L = lines(items, width);
+        if (n.s.bal && L.length > 1) {
+          let lo = width / L.length / 2;
+          let hi = width;
+          for (let i = 0; i < 7; i++) {
+            const mid = (lo + hi) / 2;
+            const q = lines(items, mid);
+            q.length <= L.length && q.cut <= L.cut ? hi = mid : lo = mid;
+          }
+          L = lines(items, hi);
+        }
+        for (const q of L) {
+          q.h = Math.max(...q.bits.map((b) => b.k ? b.k.h + my(b.k) : b.s ? b.s.lh * b.s.fs : 0), q.bits.length ? 0 : n.s.lh * n.s.fs);
+          q.fs = Math.max(0, ...q.bits.map((b) => {
+            var _a2, _b;
+            return (_b = (_a2 = b.s) == null ? void 0 : _a2.fs) != null ? _b : 0;
+          })) || n.s.fs;
+        }
+        return L;
+      }
+      const sum = (a, f) => a.reduce((t, q, i) => t + f(q, i), 0);
+      function measure(n, room, fill) {
+        var _a2, _b, _c, _d, _e, _f;
+        const { s } = n;
+        const [p0, p1, p2, p3] = s.P;
+        let W = (_a2 = s.w) != null ? _a2 : fill ? room : void 0;
+        if (W !== void 0 && s.maxW !== void 0) W = Math.min(W, s.maxW);
+        const cap = W != null ? W : Math.min(room, (_b = s.maxW) != null ? _b : 1e9);
+        const inner = Math.max(0, cap - p1 - p3);
+        let q;
+        if (s.dir === "text") {
+          n.lines = pour(n, inner);
+          q = [Math.max(...n.lines.map((l) => l.w)), sum(n.lines, (l) => l.h)];
+        } else q = s.cols ? grid(n, inner) : s.dir === "row" ? row(n, inner) : col(n, inner, W !== void 0);
+        [n.cw, n.ch] = q;
+        n.w = W != null ? W : Math.max((_c = s.minW) != null ? _c : 0, Math.min(cap, q[0] + p1 + p3));
+        n.full = Math.max((_d = s.minH) != null ? _d : 0, q[1] + p0 + p2);
+        n.h = Math.min((_e = s.h) != null ? _e : n.full, (_f = s.maxH) != null ? _f : 1e9);
+      }
+      const snug = (s) => s.align && s.align !== "stretch";
+      function col(n, inner, firm) {
+        const { s } = n;
+        if (!firm && !snug(s)) {
+          let w2 = 0;
+          for (const k of n.flow) {
+            measure(k, inner - mx(k), false);
+            w2 = Math.max(w2, k.w + mx(k));
+          }
+          inner = Math.min(inner, w2);
+        }
+        let w = 0;
+        let h = 0;
+        n.flow.forEach((k, i) => {
+          measure(k, inner - mx(k), !snug(s) && !k.s.fit);
+          w = Math.max(w, k.w + mx(k));
+          h += k.h + my(k) + (i ? s.G[0] : 0);
+        });
+        return [w, h];
+      }
+      function row(n, inner) {
+        const { s } = n;
+        const [gy, gx] = s.G;
+        const L = [];
+        let cur = null;
+        for (const k of n.flow) {
+          measure(k, inner - mx(k), !!k.s.whole);
+          const w = k.w + mx(k);
+          if (!cur || s.wrap && cur.w + gx + w > inner + 0.5) L.push(cur = { list: [], w: -gx, h: 0 });
+          cur.list.push(k);
+          cur.w += gx + w;
+        }
+        for (const q of L) {
+          const over = q.w - inner;
+          if (over > 0) {
+            const k = q.list.filter((k2) => k2.s.dir === "text").sort((a, b) => b.w - a.w)[0];
+            if (k) {
+              measure(k, Math.max(20, k.w - over), true);
+              q.w = inner;
+            }
+          }
+          q.h = Math.max(0, ...q.list.map((k) => k.h + my(k)));
+        }
+        n.rows = L;
+        return [Math.max(0, ...L.map((q) => q.w)), sum(L, (q, i) => q.h + (i ? gy : 0))];
+      }
+      function grid(n, inner) {
+        var _a2, _b, _c, _d;
+        const { s } = n;
+        const N = s.cols;
+        const [gy, gx] = s.G;
+        const rows = Math.ceil(n.flow.length / N);
+        n.ws = new Array(N).fill((_b = (_a2 = s.cell) == null ? void 0 : _a2[0]) != null ? _b : 0);
+        n.hs = new Array(rows).fill((_d = (_c = s.cell) == null ? void 0 : _c[1]) != null ? _d : 0);
+        n.flow.forEach((k, i) => {
+          var _a3, _b2;
+          if (s.cell) [k.s.w, k.s.h] = s.cell;
+          measure(k, (_b2 = (_a3 = s.cell) == null ? void 0 : _a3[0]) != null ? _b2 : inner, !!s.cell);
+          n.ws[i % N] = Math.max(n.ws[i % N], k.w + mx(k));
+          n.hs[i / N | 0] = Math.max(n.hs[i / N | 0], k.h + my(k));
+        });
+        return [sum(n.ws, (w) => w) + (N - 1) * gx, sum(n.hs, (h) => h) + Math.max(0, rows - 1) * gy];
+      }
+      const lead = (how, free) => how === "center" ? free / 2 : how === "end" ? free : 0;
+      function place(n, x, y) {
+        var _a2, _b;
+        n.x = x;
+        n.y = y;
+        const { s } = n;
+        const [p0, p1, p2, p3] = s.P;
+        const iw = n.w - p1 - p3;
+        const ih = n.h - p0 - p2;
+        const X = x + p3;
+        let Y = y + p0;
+        if (s.dir === "text") {
+          if (s.vc) Y += Math.max(0, (ih - n.ch) / 2);
+          n.topY = Y;
+          for (const q of n.lines) {
+            let at = X + lead(s.ta, Math.max(0, iw - q.w));
+            q.x = at;
+            q.y = Y;
+            for (const b of q.bits) {
+              if (b.k) place(b.k, at + far(b.k.s.M[3]), Y + (q.h - b.k.h - my(b.k)) / 2 + b.k.s.M[0]);
+              at += b.w;
+            }
+            Y += q.h;
+          }
+        } else if (s.cols) {
+          let at = Y + lead(s.just, Math.max(0, ih - n.ch));
+          const left = X + lead(s.align, Math.max(0, iw - n.cw));
+          n.hs.forEach((h, r) => {
+            let to = left;
+            n.ws.forEach((w, i) => {
+              const k = n.flow[r * s.cols + i];
+              if (k) place(k, to + far(k.s.M[3]), at + (h - k.h) / 2);
+              to += w + s.G[1];
+            });
+            at += h + s.G[0];
+          });
+        } else if (s.dir === "row") {
+          if (n.rows.length > 1) Y += lead(s.vj, Math.max(0, ih - n.ch));
+          for (const q of n.rows) {
+            const h = n.rows.length > 1 ? q.h : Math.max(q.h, ih);
+            let free = Math.max(0, iw - q.w);
+            const grow = sum(q.list, (k) => {
+              var _a3;
+              return (_a3 = k.s.grow) != null ? _a3 : 0;
+            });
+            if (grow && free) {
+              for (const k of q.list) if (k.s.grow) measure(k, k.w + free * k.s.grow / grow, true);
+              free = 0;
+            }
+            const pushed = q.list.some((k) => k.s.M[3] === "auto");
+            const between = !pushed && s.just === "between" && q.list.length > 1 ? free / (q.list.length - 1) : 0;
+            let at = X + (pushed || between ? 0 : lead(s.just, free));
+            for (const k of q.list) {
+              if (k.s.M[3] === "auto") at += free, free = 0;
+              const down = s.align === "center" ? (h - k.h - my(k)) / 2 : s.align === "end" ? h - k.h - my(k) : 0;
+              place(k, at + far(k.s.M[3]), Y + down + k.s.M[0]);
+              at += k.w + mx(k) + s.G[1] + between;
+            }
+            Y += h + s.G[0];
+          }
+        } else {
+          Y += lead(s.just, Math.max(0, ih - n.ch));
+          for (const k of n.flow) {
+            const free = Math.max(0, iw - k.w - mx(k));
+            place(k, X + far(k.s.M[3]) + (k.s.M[3] === "auto" ? free : lead((_a2 = k.s.self) != null ? _a2 : s.align, free)), Y + k.s.M[0]);
+            Y += k.h + my(k) + s.G[0];
+          }
+        }
+        for (const k of n.float) {
+          const { l, t, r, b, cx = 0, cy = 0 } = k.s.abs;
+          if (t !== void 0 && b !== void 0 && k.s.h === void 0) k.s.h = n.h - t - b;
+          measure(k, n.w - (l != null ? l : 0) - (r != null ? r : 0) - mx(k), l !== void 0 && r !== void 0 && !k.s.fit);
+          const [fx, fy, dx, dy] = (_b = k.s.shift) != null ? _b : [0, 0, 0, 0];
+          const at = (a, z, size, own, off) => a !== void 0 ? a : z !== void 0 ? size - z - own : (size - own) / 2 + off;
+          place(k, x + at(l, r, n.w, k.w, cx) + fx * k.w + dx, y + at(t, b, n.h, k.h, cy) + fy * k.h + dy);
+        }
+      }
+      const layers = [];
+      const gone = [];
+      function gather(n, host, L, lifts, ride) {
+        var _a2, _b, _c, _d;
+        const { s } = n;
+        if (s.zoom !== void 0) ride = n;
+        if (s.lay) {
+          L = n.layer = (_a2 = n.layer) != null ? _a2 : { n, cv: null, tex: null, src: null, was: null, stale: true, alpha: null, tap: -1 };
+          Object.assign(L, { host, lifts, ride, sig: [c.key, n.w, n.h, s.bleed], z: s.z, mark: live.all });
+          layers.push(L);
+        } else if (n.layer) {
+          gone.push(n.layer);
+          n.layer = null;
+        }
+        if (L) {
+          L.sig.push(n.x - L.n.x, n.y - L.n.y, n.w, n.h, s.bg, s.col, s.op, s.r, n.pic ? 1 : 0);
+          if (s.paint) L.sig.push(n._value, n._checked, n.glyph);
+          if (s.dir === "text") for (const q of n.lines) for (const b of q.bits) L.sig.push(q.x - L.n.x, b.t, (_b = b.s) == null ? void 0 : _b.fs, (_c = b.s) == null ? void 0 : _c.col, (_d = b.s) == null ? void 0 : _d.fw);
+        } else if (s.bg || s.paint || n.pic || s.dir === "text" && n.cw > 0) throw Error("这一块没有图层：".concat(n.tag, "#").concat(n.id, ".").concat(n.className));
+        const inside = s.sc ? n : host;
+        const step = (k) => typeof k !== "string" && gather(k, inside, L, lifts != null ? lifts : k.cls.has("screen") || k.cls.has("band"), ride);
+        if (s.dir === "text") for (const q of n.lines) q.bits.forEach((b) => b.k && step(b.k));
+        else n.flow.forEach(step);
+        n.float.forEach(step);
+      }
+      const lapsed = () => gone.splice(0);
+      live.flush = () => {
+        if (!stir.flow) return;
+        stir.flow = false;
+        live.all++;
+        c = palette();
+        const { body } = document;
+        const before = layers.splice(0);
+        tree(body, BASE);
+        measure(body, c.W, true);
+        place(body, 0, 0);
+        gather(body, null, null, void 0, null);
+        for (const L of before) if (L.mark !== live.all) gone.push(L), L.n.layer = null;
+        for (const L of layers) {
+          const sig = L.sig.join("~");
+          if (sig !== L.was) L.was = sig, L.stale = true;
+        }
+        layers.sort((a, b) => a.z - b.z);
+        for (const L of layers) if (L.host) L.host.sc = Math.min(L.host.sc, Math.max(0, L.host.full - L.host.h));
+      };
+      function box(g, x, y, w, h, r, fill) {
+        g.beginPath();
+        r ? round(g, x, y, w, h, Math.min(r, w / 2, h / 2)) : g.rect(x, y, w, h);
+        g.fillStyle = fill;
+        g.fill();
+      }
+      const RIM = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]];
+      function words(g, n) {
+        g.textBaseline = "alphabetic";
+        g.textAlign = "left";
+        for (const q of n.lines) {
+          let x = q.x;
+          const base = q.y + q.h / 2 + q.fs * 0.37;
+          for (const b of q.bits) {
+            if (b.t) {
+              const { s } = b;
+              g.font = face(s);
+              if (s.halo) {
+                g.fillStyle = s.halo;
+                for (const [dx, dy] of RIM) g.fillText(b.t, x + dx, base + dy);
+              }
+              if (s.ul) box(g, x, base + s.ul[2], b.w, s.ul[1], 0, s.ul[0]);
+              g.fillStyle = s.col;
+              g.fillText(b.t, x, base);
+            }
+            x += b.w;
+          }
+        }
+      }
+      function paint(g, n, root, a) {
+        var _a2, _b, _c;
+        const { s } = n;
+        if (n !== root) {
+          if (s.lay) return;
+          a *= ((_a2 = s.op) != null ? _a2 : 1) * n.dim;
+        }
+        const down = n.down && !n.dead;
+        if (down && !s.sink) a *= 0.55;
+        if (down && s.sink) g.translate(0, s.sink);
+        g.globalAlpha = a;
+        const { x, y, w, h } = n;
+        if (s.shadow)
+          for (let i = 7; i--; ) {
+            g.globalAlpha = a * s.shadow * 0.16;
+            box(g, x - i * 3.4, y + 9 - i * 2.2, w + i * 6.8, h + i * 5.6, 6 + i * 3, "rgb(0,0,0)");
+          }
+        g.globalAlpha = a;
+        if (s.ring) box(g, x - s.ring[0], y - s.ring[0], w + 2 * s.ring[0], h + 2 * s.ring[0], ((_b = s.r) != null ? _b : 0) + s.ring[0], s.ring[1]);
+        if (s.bg) box(g, x, y, w, h, s.r, s.bg);
+        if (n.pic) g.drawImage(n.pic, x, y, w, h);
+        if (s.bd) {
+          const [t, color, gaps] = s.bd;
+          g.strokeStyle = color;
+          g.lineWidth = t;
+          if (gaps) dash(g, gaps);
+          g.beginPath();
+          s.r ? round(g, x + t / 2, y + t / 2, w - t, h - t, Math.min(s.r - t / 2, (w - t) / 2)) : g.rect(x + t / 2, y + t / 2, w - t, h - t);
+          g.stroke();
+          if (gaps) dash(g, []);
+        }
+        (_c = s.paint) == null ? void 0 : _c.call(s, g, n, c);
+        if (s.dir === "text") {
+          if (n.sink) g.translate(0, n.sink);
+          words(g, n);
+          if (n.sink) g.translate(0, -n.sink);
+          for (const q of n.lines) for (const b of q.bits) if (b.k) paint(g, b.k, root, a);
+        } else for (const k of n.flow) paint(g, k, root, a);
+        for (const k of n.float) paint(g, k, root, a);
+        if (down && s.sink) g.translate(0, -s.sink);
+      }
+      function draw(L, cv, k) {
+        var _a2;
+        const { n } = L;
+        const B = (_a2 = n.s.bleed) != null ? _a2 : 0;
+        const [w, h] = [Math.max(1, Math.ceil((n.w + 2 * B) * k)), Math.max(1, Math.ceil((n.h + 2 * B) * k))];
+        if (cv.width !== w || cv.height !== h) {
+          cv.width = w;
+          cv.height = h;
+        }
+        const g = cv.getContext("2d");
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        g.clearRect(0, 0, w, h);
+        g.setTransform(k, 0, 0, k, -(n.x - B) * k, -(n.y - B) * k);
+        paint(g, n, n, 1);
+      }
+      function hit(x, y) {
+        live.flush();
+        const inside = (n, dy) => x >= n.x + n.tx && x <= n.x + n.tx + n.w && y >= n.y + n.ty - dy && y <= n.y + n.ty - dy + n.h;
+        let best = null;
+        const walk = (n, dy) => {
+          if (n.still || n.s.op === 0) return;
+          const y0 = n.s.pin ? pinned(n, dy) : dy;
+          const on = inside(n, y0);
+          if (n.s.sc && !on) return;
+          if (on && n.s.pe !== "none" && n.tag && (!best || n.s.z >= best.s.z)) best = n;
+          const d = n.s.sc ? n.sc : y0;
+          const step = (k) => typeof k !== "string" && walk(k, d);
+          if (n.s.dir === "text") for (const q of n.lines) q.bits.forEach((b) => b.k && walk(b.k, d));
+          else n.flow.forEach(step);
+          n.float.forEach(step);
+        };
+        walk(document.body, 0);
+        return best;
+      }
+      live.risen = (n) => {
+        var _a2, _b;
+        let pin = null;
+        for (let q = n; q; q = q.up) {
+          if (q !== n && ((_a2 = q.s) == null ? void 0 : _a2.sc)) return pin ? pinned(pin, q.sc) : q.sc;
+          if ((_b = q.s) == null ? void 0 : _b.pin) pin = q;
+        }
+        return 0;
+      };
+      function pinned(n, dy) {
+        var _a2;
+        let q = n.up;
+        while (q && !((_a2 = q.s) == null ? void 0 : _a2.sc)) q = q.up;
+        if (!q) return dy;
+        return n.s.pin === "top" ? Math.min(dy, n.y - q.y) : Math.max(dy, n.y + n.h - q.y - q.h);
+      }
+      return { layers, lapsed, box, draw, hit, pinned };
+    })();
+    $m["glass.js"] = (() => {
+      const { P, cv: screen, makeCanvas, now } = $m["plat.js"];
+      const { translate, quirk } = $m["gl1.js"];
+      const { document, stir, live } = $m["dom.js"];
+      const { layers, lapsed, draw, pinned } = $m["box.js"];
+      const { sunk } = $m["marks.js"];
+      const room = { width: 1, height: 1, to: null };
+      function fine(dpr) {
+        P.dpr = dpr;
+        screen.width = room.width = Math.round(P.W * dpr);
+        screen.height = room.height = Math.round(P.H * dpr);
+      }
+      let gl = null;
+      let at = null;
+      let vao = null;
+      let prog = null;
+      function begin(press) {
+        ({ gl } = press);
+        const shader = (type, src) => {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, translate("#version 300 es\nprecision highp float;" + src, type === gl.FRAGMENT_SHADER).s);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error("界面着色器：" + gl.getShaderInfoLog(s));
+          return s;
+        };
+        prog = gl.createProgram();
+        gl.attachShader(prog, shader(gl.VERTEX_SHADER, "layout(location=0) in vec2 p;uniform vec4 r;uniform vec4 s;out vec2 v;void main(){v=s.xy+p*s.zw;vec2 q=r.xy+p*r.zw;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);}"));
+        gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, "in vec2 v;uniform sampler2D t;uniform float m;uniform float k;uniform vec4 c;out vec4 o;void main(){vec4 a=mix(vec4(1.),texture(t,v),m);o=vec4(a.rgb*mix(1.,a.a,k),a.a)*c;}"));
+        gl.bindAttribLocation(prog, 0, "p");
+        gl.linkProgram(prog);
+        at = Object.fromEntries(["r", "s", "t", "m", "k", "c"].map((k) => [k, gl.getUniformLocation(prog, k)]));
+        vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.bindVertexArray(null);
+      }
+      const soft = () => {
+        for (const f of ["MIN", "MAG"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_".concat(f, "_FILTER")], gl.LINEAR);
+        for (const q of ["S", "T"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_WRAP_".concat(q)], gl.CLAMP_TO_EDGE);
+      };
+      function aside(press, w, h, f) {
+        if (!gl) begin(press);
+        const keep = { ...room };
+        const t = gl.createTexture();
+        const b = gl.createFramebuffer();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+        soft();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+        Object.assign(room, { width: w, height: h, to: b });
+        try {
+          return f();
+        } finally {
+          Object.assign(room, keep);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.deleteFramebuffer(b);
+          gl.deleteTexture(t);
+        }
+      }
+      const bin = [];
+      const drop = (c) => c && bin.push([c, 3]);
+      function empty() {
+        for (let i = bin.length; i--; )
+          if (!--bin[i][1]) {
+            const [[c]] = bin.splice(i, 1);
+            c.width = c.height = 1;
+          }
+      }
+      function free(L) {
+        if (L.tex) gl.deleteTexture(L.tex);
+        drop(L.cv);
+        L.tex = L.cv = L.src = null;
+        L.stale = true;
+      }
+      function shrink(c, w) {
+        let a = c;
+        while (a.width > w) {
+          const b = makeCanvas();
+          b.width = Math.max(w, Math.ceil(a.width / 2));
+          b.height = Math.max(1, Math.round(b.width * c.height / c.width));
+          b.getContext("2d").drawImage(a, 0, 0, b.width, b.height);
+          a = b;
+        }
+        return a;
+      }
+      let ink = false;
+      const inked = () => ink = true;
+      const tones = /* @__PURE__ */ new Map();
+      function tone(s) {
+        if (!tones.has(s)) {
+          const m = /rgba?\(([^)]+)\)/.exec(s);
+          const [r, g, b, a = 1] = m ? m[1].split(",").map(Number) : [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+          tones.set(s, [r / 255 * a, g / 255 * a, b / 255 * a, a]);
+        }
+        return tones.get(s);
+      }
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const quick = (t) => 1 - (1 - t) ** 4;
+      const easy = (t) => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      let moving = false;
+      function swell(n, t) {
+        var _a;
+        const to = n.s.zoom;
+        const q = n.swell = (_a = n.swell) != null ? _a : { now: to, from: to, to, at: -1e9 };
+        if (q.to !== to) Object.assign(q, { from: q.now, to, at: t });
+        q.now = moving ? q.from + (q.to - q.from) * quick(clamp((t - q.at) / 500)) : to;
+        return q.now;
+      }
+      function seat(L, up, t) {
+        var _a, _b;
+        const { n, host, ride } = L;
+        const { s } = n;
+        const B = s.flat || s.raw || s.tape ? 0 : (_a = s.bleed) != null ? _a : 0;
+        const k = P.dpr;
+        const lift = L.lifts ? up : 0;
+        const dy = lift - (host ? s.pin ? pinned(n, host.sc) : host.sc : 0);
+        let x = n.x - B + n.tx + (n.along ? n.along * n.up.w : 0);
+        let y = n.y - B + n.ty + dy;
+        let w = n.w + 2 * B;
+        let h = n.h + 2 * B;
+        let snap = true;
+        if (ride) {
+          const z = swell(ride, t);
+          if (z !== 1) {
+            const [ox, oy] = (_b = ride.org) != null ? _b : [0.5, 0.5];
+            const [px, py] = [ride.x + ox * ride.w, ride.y + oy * ride.h + dy];
+            [x, y, w, h] = [px + (x - px) * z, py + (y - py) * z, w * z, h * z];
+            snap = z === ride.s.zoom;
+          }
+        }
+        let [x0, y0, x1, y1] = [x * k, y * k, (x + w) * k, (y + h) * k];
+        if (snap) {
+          [x0, y0] = [Math.round(x0), Math.round(y0)];
+          [x1, y1] = L.cv && !ride ? [x0 + L.cv.width, y0 + L.cv.height] : [Math.round(x1), Math.round(y1)];
+        }
+        const clip = host ? [host.x * k, (host.y + lift) * k, (host.x + host.w) * k, (host.y + host.h + lift) * k] : [0, 0, room.width, room.height];
+        if (n.roll) {
+          const p = moving ? clamp((t - n.roll.at) / n.roll.ms) : 1;
+          if (p < 1) clip[3] = Math.min(clip[3], (n.y + n.ty + dy + (n.h + B) * easy(p)) * k);
+          else n.roll = null;
+        }
+        return { x0, y0, x1, y1, clip };
+      }
+      const out = ({ x0, y0, x1, y1, clip }, by) => Math.min(x1, clip[2]) <= Math.max(x0, clip[0]) || Math.min(y1, clip[3], room.height) + by <= Math.max(y0, clip[1], 0) || y0 - by >= room.height;
+      function refresh(L) {
+        var _a;
+        const { n } = L;
+        const { s } = n;
+        let src = null;
+        if (s.raw || s.tape) src = n.pic;
+        else {
+          L.cv = (_a = L.cv) != null ? _a : makeCanvas();
+          draw(L, L.cv, P.dpr);
+          src = L.cv;
+        }
+        L.stale = false;
+        L.src = src;
+        if (!src) return;
+        const first = !L.tex;
+        if (first) L.tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, L.tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        if (first) soft();
+      }
+      const wants = (L) => !L.n.s.flat && (L.stale || !L.tex || (L.n.s.raw || L.n.s.tape) && L.src !== L.n.pic || L.n.s.tape && ink);
+      let last = now();
+      const tally = { up: 0 };
+      function compose(press, drew) {
+        var _a, _b;
+        if (!gl) begin(press);
+        empty();
+        live.flush();
+        const t = now();
+        const dt = Math.min(100, t - last);
+        last = t;
+        moving = !document.documentElement.cls.has("still");
+        lapsed().forEach(free);
+        const up = document.body.cls.has("leaving") ? stir.lift : 0;
+        const tap = Math.round(sunk(t) * 10);
+        const show = [];
+        const near = [];
+        for (const L of layers) {
+          const { n } = L;
+          const { s } = n;
+          const op = ((_a = s.op) != null ? _a : 1) * n.dim;
+          if (L.alpha === null || !s.fade || !moving) L.alpha = op;
+          else L.alpha = L.alpha < op ? Math.min(op, L.alpha + dt / s.fade) : Math.max(op, L.alpha - dt / s.fade);
+          if (s.beat && L.tap !== tap) [L.tap, L.stale] = [tap, true];
+          const q = seat(L, up, t);
+          if (L.alpha <= 4e-3 || out(q, 0)) {
+            if (L.host && !out(q, room.height * 0.6)) near.push(L);
+            else if (L.tex && out(q, room.height * 2)) free(L);
+            continue;
+          }
+          if (wants(L)) {
+            refresh(L);
+            tally.up++;
+            near.length = 0;
+            Object.assign(q, seat(L, up, t));
+          }
+          show.push([L, q]);
+          if (s.raw && L.ride && L.ride.s.zoom === 1 && L.ride.swell.now === 1 && !n.roll && n.pic.width > n.w * P.dpr * 1.5) {
+            const old = n.pic;
+            n.pic = shrink(old, Math.ceil(n.w * P.dpr));
+            drop(old);
+          }
+        }
+        ink = false;
+        const next = near.find(wants);
+        if (next) refresh(next);
+        const [L0, q0] = (_b = show.find(([L, q]) => L.n.s.flat && L.alpha >= 1 && tone(L.n.s.flat)[3] === 1 && q.x0 <= 0 && q.y0 <= 0 && q.x1 >= room.width && q.y1 >= room.height)) != null ? _b : [];
+        if (!drew && !L0) press.reprint();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, room.width, room.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(prog);
+        gl.uniform1i(at.t, 0);
+        gl.uniform1f(at.k, quirk.premul ? 0 : 1);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindVertexArray(vao);
+        let under = !!L0;
+        for (const [L, q] of show) {
+          if (L === L0) under = false;
+          if (under) continue;
+          const { flat } = L.n.s;
+          if (!flat && !L.src) continue;
+          const { x0, y0, x1, y1, clip } = q === q0 ? { ...q } : q;
+          const a = Math.max(x0, clip[0], 0);
+          const b = Math.max(y0, clip[1], 0);
+          const c = Math.min(x1, clip[2], room.width);
+          const d = Math.min(y1, clip[3], room.height);
+          if (c <= a || d <= b) continue;
+          const [r, g, u, o] = flat ? tone(flat) : [1, 1, 1, 1];
+          const e = L.alpha;
+          if (!flat) gl.bindTexture(gl.TEXTURE_2D, L.tex);
+          gl.uniform1f(at.m, flat ? 0 : 1);
+          gl.uniform4f(at.c, r * e, g * e, u * e, o * e);
+          gl.uniform4f(at.r, a / room.width, b / room.height, (c - a) / room.width, (d - b) / room.height);
+          gl.uniform4f(at.s, (a - x0) / (x1 - x0), (b - y0) / (y1 - y0), (c - a) / (x1 - x0), (d - b) / (y1 - y0));
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        gl.bindVertexArray(null);
+        gl.disable(gl.BLEND);
+      }
+      return { room, fine, aside, drop, inked, tally, compose };
+    })();
     $m["press.js"] = (() => {
-      const document = { createElement: $m["plat.js"].makeCanvas };
+      const document = $m["dom.js"].document;
       const { gl1, translate, SHADOW } = $m["gl1.js"];
       const { blank } = $m["plat.js"];
       const VS_COMMON = "#version 300 es\nprecision highp float;\nlayout(location=3) in vec4 iPos;   // x,y,z 与绕 z 的转角\nlayout(location=4) in vec4 iDim;   // 半宽,半深,高,圆角（环：外半径,内半径,高,0）\nlayout(location=5) in vec4 iLit;   // 受光面墨量 + 高光强度\nlayout(location=6) in vec4 iShade; // 背光面墨量 + 侧面渐变\nlayout(location=7) in vec4 iMisc;  // 倒角,是否投影,印章深度,备用\nuniform mat4 uVP; uniform mat4 uLM;\nout vec3 vN; out vec3 vW; out float vH; flat out vec4 vLit; flat out vec4 vShade;\nvoid emit(vec3 p, vec3 n, float h){\n  float c = cos(iPos.w), s = sin(iPos.w); mat2 R = mat2(c, s, -s, c);\n  vW = vec3(R * p.xy + iPos.xy, p.z + iPos.z); vN = vec3(R * n.xy, n.z); vH = h; vLit = iLit; vShade = iShade;\n  gl_Position = uVP * vec4(vW, 1.);\n}";
@@ -437,7 +1961,7 @@ try {
       const VS_GROUND = "#version 300 es\nprecision highp float;\nlayout(location=0) in vec2 aP; uniform mat4 uVP; uniform vec4 uRect; uniform float uZ; out vec3 vW; out vec2 vS;\nvoid main(){ vW = vec3(mix(uRect.xy, uRect.zw, aP), uZ); gl_Position = uVP * vec4(vW, 1.); vS = gl_Position.xy * .5 + .5; }";
       const FS_GROUND = "#version 300 es\nprecision highp float; precision highp sampler2DShadow;\nin vec3 vW; in vec2 vS; uniform sampler2D uBg; uniform sampler2DShadow uSM; uniform mat4 uLM; uniform vec3 uCast; uniform float uNight; uniform mat3x2 uBgOff; uniform vec4 uBgFit;\nout vec4 o;\nvec2 at(vec2 o) { return (vS - o) * uBgFit.xy + uBgFit.zw; }\nvoid main(){\n  vec4 q = uLM * vec4(vW, 1.); vec3 c = q.xyz * .5 + .5; c.z -= .001; float s = 0., px = 1. / float(textureSize(uSM, 0).x);\n  if (all(greaterThan(c, vec3(0.))) && all(lessThan(c, vec3(1.)))) { for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) s += texture(uSM, vec3(c.xy + vec2(x, y) * px * 2.2, c.z)); s /= 49.; } else s = 1.;\n  vec3 bg = vec3(texture(uBg, at(uBgOff[0])).r, texture(uBg, at(uBgOff[1])).g, texture(uBg, at(uBgOff[2])).b); // 背景自己错版，棋盘不跟着糊\n  o = vec4(uNight > .5 ? bg * mix(.12, 1., s) : max(bg, uCast * (1. - s)), 0.);\n}";
       const VS_DECAL = "#version 300 es\nprecision highp float;\nlayout(location=0) in vec2 aP;\nlayout(location=3) in vec4 iPos; layout(location=4) in vec4 iDim; layout(location=5) in vec4 iInk; layout(location=6) in vec4 iKind;\nuniform mat4 uVP; out vec2 vQ; flat out vec4 vInk; flat out vec4 vKind; flat out vec4 vDim;\nvoid main(){\n  vec2 e = iDim.xy + .06, p = (aP * 2. - 1.) * e; vQ = p; float c = cos(iPos.w), s = sin(iPos.w);\n  vInk = iInk; vKind = iKind; vDim = iDim;\n  gl_Position = uVP * vec4(mat2(c, s, -s, c) * p + iPos.xy, iPos.z, 1.);\n}";
-      const FS_DECAL = "#version 300 es\nprecision highp float;\nin vec2 vQ; flat in vec4 vInk; flat in vec4 vKind; flat in vec4 vDim; out vec4 o;\nfloat box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }\nfloat seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }\nfloat tri(vec2 p, float r){ const float k = 1.7320508; p.x = abs(p.x) - r; p.y = p.y + r / k; if (p.x + k * p.y > 0.) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.; p.x -= clamp(p.x, -2. * r, 0.); return -length(p) * sign(p.y); }\nvoid main(){\n  int k = int(vKind.x + .5); float a = vKind.y, b = vKind.z, d = 1.; vec2 p = vQ, e = vDim.xy; float t = vDim.z;\n  if (k == 0) d = length(p) - e.x;                                                     // 圆\n  else if (k == 1) d = abs(length(p) - e.x + t) - t;                                    // 环（t=半线宽）\n  else if (k == 2) d = box(p, e, vDim.w);                                               // 圆角块\n  else if (k == 3) d = abs(box(p, e, vDim.w)) - t;                                      // 圆角框\n  else if (k == 4) {                                                                    // 虚线框（裁切线）\n    d = abs(box(p, e, vDim.w)) - t; float per = abs(p.x) / e.x > abs(p.y) / e.y ? p.y : p.x;\n    d = max(d, abs(fract(per * a + .5) - .5) / a - .5 * b / a);\n  } else if (k == 5) d = min(max(abs(p.x) - t, abs(p.y) - e.y), max(abs(p.y) - t, abs(p.x) - e.x)); // 十字\n  else if (k == 6) {                                                                    // 方向箭头：a=杆长\n    vec2 q = vec2(p.x, p.y); d = tri(vec2(q.x, -q.y - e.y * .18), e.x) ; }\n  else if (k == 7) d = seg(p, vec2(-e.x, 0.), vec2(e.x * (2. * a - 1.), 0.)) - t;       // 线段，a=画到哪里\n  else if (k == 13) { d = abs(length(p) - e.x + t) - t; float an = atan(p.y, p.x) / 6.2831853; d = max(d, (abs(fract(an * a) - .5) - .5 * b) / a * 6.2831853 * e.x); } // 虚线圆：a=段数，b=实线占比\n  else if (k == 14) { // 四角图案，中间留给棋子：a=0 实心角，1 折角，2 方点，3 两道斜线\n    vec2 q = e - abs(p); float s = (q.x + q.y) * .7071;\n    if (a < .5) d = max(-min(q.x, q.y), s - .177);\n    else if (a < 1.5) d = min(box(q - vec2(.115, .03), vec2(.115, .03), 0.), box(q - vec2(.03, .115), vec2(.03, .115), 0.));\n    else if (a < 2.5) d = box(q - vec2(.075), vec2(.075), 0.);\n    else d = max(-min(q.x, q.y), min(abs(s - .045), abs(s - .165)) - .026);\n  }\n  float w = fwidth(d) * .75 + 1e-5, m = 1. - smoothstep(-w, w, d);\n  if (m <= .002) discard;\n  o = vec4(vInk.rgb, m * vInk.a);\n}";
+      const FS_DECAL = "#version 300 es\nprecision highp float;\nin vec2 vQ; flat in vec4 vInk; flat in vec4 vKind; flat in vec4 vDim; out vec4 o;\nfloat box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }\nfloat seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }\nfloat tri(vec2 p, float r){ const float k = 1.7320508; p.x = abs(p.x) - r; p.y = p.y + r / k; if (p.x + k * p.y > 0.) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.; p.x -= clamp(p.x, -2. * r, 0.); return -length(p) * sign(p.y); }\nvoid main(){\n  int k = int(vKind.x + .5); float a = vKind.y, b = vKind.z, d = 1.; vec2 p = vQ, e = vDim.xy; float t = vDim.z;\n  if (k == 0) d = length(p) - e.x;                                                     // 圆\n  else if (k == 1) d = abs(length(p) - e.x + t) - t;                                    // 环（t=半线宽）\n  else if (k == 2) d = box(p, e, vDim.w);                                               // 圆角块\n  else if (k == 3) d = abs(box(p, e, vDim.w)) - t;                                      // 圆角框\n  else if (k == 4) {                                                                    // 虚线框（裁切线）\n    d = abs(box(p, e, vDim.w)) - t; float per = abs(p.x) / e.x > abs(p.y) / e.y ? p.y : p.x;\n    d = max(d, abs(fract(per * a + .5) - .5) / a - .5 * b / a);\n  } else if (k == 5) d = min(max(abs(p.x) - t, abs(p.y) - e.y), max(abs(p.y) - t, abs(p.x) - e.x)); // 十字\n  else if (k == 6) {                                                                    // 方向箭头：a=杆长\n    vec2 q = vec2(p.x, p.y); d = tri(vec2(q.x, -q.y - e.y * .18), e.x) ; }\n  else if (k == 7) d = seg(p, vec2(-e.x, 0.), vec2(e.x * (2. * a - 1.), 0.)) - t;       // 线段，a=画到哪里\n  else if (k == 13) { d = abs(length(p) - e.x + t) - t; float an = atan(p.y, p.x) / 6.2831853; d = max(d, (abs(fract(an * a) - .5) - .5 * b) / a * 6.2831853 * e.x); } // 虚线圆：a=段数，b=实线占比\n  else if (k == 14) { // 四角图案，中间留给棋子：a=0 实心角，1 折角，2 方点，3 两道斜线\n    vec2 q = e - abs(p); float s = (q.x + q.y) * .7071;\n    if (a < .5) d = max(-min(q.x, q.y), s - .177);\n    else if (a < 1.5) d = min(box(q - vec2(.115, .03), vec2(.115, .03), 0.), box(q - vec2(.03, .115), vec2(.03, .115), 0.));\n    else if (a < 2.5) d = box(q - vec2(.075), vec2(.075), 0.);\n    else d = max(-min(q.x, q.y), min(abs(s - .045), abs(s - .165)) - .026);\n  } else if (k == 15) d = min(box(p - vec2(0., e.y * .5), vec2(e.x, t), 0.), box(p - vec2(0., -e.y * .12), vec2(e.x * .56, e.y * .5), 0.)); // 休止符：一块砖搁在线上\n  else if (k == 16) d = max((abs(fract((p.y + b * sin(p.x * 13.)) / a + .5) - .5)) * a - t, box(p, e, vDim.w)); // 水波：a=间距，b=浪高\n  else if (k == 17) { vec2 q = vec2(abs(p.x), p.y), v = vec2(e.x, e.x * .8); d = min(seg(q, vec2(0., -e.y * .8), v - vec2(0., e.y * .8)), seg(q, vec2(0., e.y * .1), v + vec2(0., e.y * .1))) - t; } // 两个尖角，朝上\n  else if (k == 18) { // 反复记号：一个 S、一道斜线、两个点\n    vec2 q = vec2(p.x * .74, p.y); float r = e.x * .36; vec2 u = q + vec2(0., r), v = q - vec2(0., r);\n    float up = u.x > 0. && u.y > 0. ? min(length(u - vec2(r, 0.)), length(u - vec2(0., r))) : abs(length(u) - r);\n    float dn = v.x < 0. && v.y < 0. ? min(length(v + vec2(r, 0.)), length(v + vec2(0., r))) : abs(length(v) - r);\n    d = min(min(up, dn), seg(p, vec2(-.62, .72) * e.x, vec2(.62, -.72) * e.x)) - t;\n    d = min(d, min(length(p - vec2(-.78, -.1) * e.x), length(p - vec2(.78, .1) * e.x)) - t * 1.5); }\n  float w = fwidth(d) * .75 + 1e-5, m = 1. - smoothstep(-w, w, d);\n  if (m <= .002) discard;\n  o = vec4(vInk.rgb, m * vInk.a);\n}";
       const FS_DECAL_OVER = FS_DECAL.replace("o = vec4(vInk.rgb, m * vInk.a);", "o = vec4(vInk.rgb * m * vInk.a, m);");
       const VS_FULL = "#version 300 es\nprecision highp float; layout(location=0) in vec2 aP; out vec2 vUV; void main(){ vUV = aP; gl_Position = vec4(aP * 2. - 1., 0., 1.); }";
       const FS_PRINT = "#version 300 es\nprecision highp float;\nin vec2 vUV; out vec4 o;\nuniform sampler2D uInk; uniform vec2 uRes; uniform float uDpr;\nuniform vec3 uPaper; uniform mat3 uInks; uniform float uNight;\nuniform mat3x2 uOff;          // 每块版的错位，CSS 像素\nuniform mat3x2 uDotOff;       // 网点跟着版一起错：棋盘的错位 + 背景的错位\nuniform vec3 uReveal;         // 每块版印到哪里（0..1，自上而下）\nuniform float uFeed;          // 走纸：旧的一张往上滑出去的比例\nuniform float uCut;           // 从上往下数，过了这里就不上墨\nuniform vec3 uPaperNext; uniform float uGrain; uniform float uDot; uniform float uLine; uniform float uFlat;\nfloat h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\nfloat vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }\n// 网点：同一块版上，浓度变成点的大小。实地（接近 1）保持实色，边缘不被网点咬碎\nfloat screen(float d, vec2 p, float ang){\n  if (d <= .004) return 0.;\n  float c = cos(ang), s = sin(ang); vec2 q = mat2(c, s, -s, c) * p / uDot * 6.2831853;\n  float t = .5 + .25 * (cos(q.x) + cos(q.y));\n  float w = 1.9 / (uDot * uDpr);\n  float th = .5 + (.5 - d) * 1.04;\n  float dots = smoothstep(th - w, th + w, t);\n  return mix(dots, 1., smoothstep(.93, .985, d));\n}\nvoid main(){\n  vec2 uv = vUV; vec3 paper = uPaper; float feed = uFeed, edge = 0.;\n  vec2 css = vec2(uv.x, 1. - uv.y) * uRes / uDpr;\n  uv.y -= feed;                                       // 纸往上走\n  bool blank = uv.y < 0.;\n  if (blank) { paper = uPaperNext; edge = exp(uv.y * uRes.y / uDpr / 22.) * step(.0001, feed); }\n  vec2 pc = css + vec2(0., feed * uRes.y / uDpr) * (blank ? 0. : 1.);  // 纸纹跟着纸走\n  float fib = (vn(pc * vec2(.9, .16)) + vn(pc * vec2(.13, .8) + 40.) + vn(pc * 1.7)) / 3. - .5;\n  vec3 col = paper * (1. + fib * .05 * uGrain * (uNight > .5 ? 2.2 : 1.));\n  if (!blank) {\n    vec2 px = uDpr / uRes;\n    vec4 pa = texture(uInk, uv - uOff[0] * px * vec2(1., -1.)), pb = texture(uInk, uv - uOff[1] * px * vec2(1., -1.)), pw = texture(uInk, uv - uOff[2] * px * vec2(1., -1.));\n    vec3 ink = vec3(pa.r, pb.g, pw.b), line = vec3(pa.a, pb.a, pw.a) * uLine;\n    vec2 e1 = 1.1 / uRes; vec3 near = ink;            // 实色的边不过网，边缘利落；网点只出现在真正的半调里\n    for (int i = 0; i < 4; i++) { vec2 q = i == 0 ? vec2(e1.x, 0.) : i == 1 ? vec2(-e1.x, 0.) : i == 2 ? vec2(0., e1.y) : vec2(0., -e1.y);\n      near = max(near, vec3(texture(uInk, uv + q - uOff[0] * px * vec2(1., -1.)).r, texture(uInk, uv + q - uOff[1] * px * vec2(1., -1.)).g, texture(uInk, uv + q - uOff[2] * px * vec2(1., -1.)).b)); }\n    line = max(line, smoothstep(.93, .985, near));\n    // 滚筒：印到的地方才有墨，前沿略不齐\n    float y = 1. - uv.y, lip = (vn(vec2(css.x * .05, 3.)) - .5) * .012;\n    ink *= smoothstep(0., .012, uReveal * 1.03 + lip - y) * step(y, uCut);\n    vec3 a = vec3(screen(ink.r, pc - uDotOff[0], .7854), screen(ink.g, pc - uDotOff[1], 1.309), uNight > .5 ? ink.b : screen(ink.b, pc - uDotOff[2], 0.2618));\n    a = mix(a, smoothstep(.12, .88, ink), line); // 线稿保持利落\n    a = mix(a, ink, uFlat);                       // 「看清楚点」：不加网，直接用平涂\n    // 实地里的漏白和滚筒的轻重\n    float speck = vn(pc * 1.15 + 9.) * .6 + vn(pc * 2.6) * .4, roll = vn(vec2(pc.x * .012, pc.y * .004) + 5.);\n    float miss = smoothstep(.80, .93, speck) * .55 * uGrain, light = (roll - .5) * .10 * uGrain;\n    a *= vec3(1. - miss - light * .6, 1. - miss * .8 + light * .5, 1. - miss * (uNight > .5 ? .25 : 1.));\n    a = clamp(a, 0., 1.);\n    vec3 mul = mix(vec3(1.), uInks[0], a.r) * mix(vec3(1.), uInks[1], a.g);\n    if (uNight > .5) {\n      // 黑纸：先铺一层白底墨，彩墨落在白底上是透明叠印，直接落在黑纸上则是发亮的专色\n      vec3 glow = 1. - (1. - col) * (1. - uInks[0] * a.r * .96) * (1. - uInks[1] * a.g * .96);\n      vec3 base = uInks[2] * mul;\n      col = mix(glow, base, a.b);\n    } else col *= mul * mix(vec3(1.), uInks[2], a.b);\n  }\n  col *= 1. - .22 * edge;\n  float vig = length((vUV - .5) * vec2(1.05, 1.)); col *= 1. - smoothstep(.55, 1.05, vig) * .10;\n  o = vec4(col, 1.);\n}";
@@ -896,31 +2420,38 @@ try {
         none: [0, 1, 2, 3],
         v: [2, 1, 0, 3],
         // 上下反着
-        both: [2, 3, 0, 1]
+        both: [2, 3, 0, 1],
         // 处处反着
+        turn: [1, 2, 3, 0]
+        // 整个转四分之一圈：你往上，它往右
       };
       function readIndex(f, t) {
+        const n = f.delay;
         if (f.kind === "tape") return -1;
         if (f.kind === "crab") {
-          const n = f.delay;
           const bar = Math.floor(t / n);
           return bar >= 1 ? bar * n - 1 - t % n : -1;
         }
-        return t >= f.delay ? t - f.delay : -1;
+        if (f.kind === "loop") return t < n ? -1 : t % n;
+        if (t < n) return -1;
+        return f.kind === "slow" && (t - n) % 2 ? -1 : t - n;
       }
       function readAt(f, i) {
-        if (f.kind === "tape") return -1;
         const n = f.delay;
-        return f.kind === "crab" ? (Math.floor(i / n) + 1) * n + n - 1 - i % n : i + n;
+        if (f.kind === "tape") return -1;
+        if (f.kind === "crab") return (Math.floor(i / n) + 1) * n + n - 1 - i % n;
+        if (f.kind === "loop") return i < n ? i + n : -1;
+        return f.kind === "slow" && i % 2 ? -1 : i + n;
       }
-      function heard(f, t, hist) {
-        var _a;
+      function heard(f, t, ear) {
+        var _a, _b;
         if (f.kind === "tape") return (_a = f.map[f.keys[t]]) != null ? _a : -1;
-        const r = readIndex(f, t);
-        return r >= 0 && r < hist.length ? f.map[hist[r]] : -1;
+        const d = (_b = ear[readIndex(f, t)]) != null ? _b : -1;
+        return d < 0 ? -1 : f.map[d];
       }
+      const GATE = { o: [2, 0], e: [2, 1], p: [3, 0], q: [3, 1], r: [3, 2] };
       function compile(L) {
-        var _a;
+        var _a, _b, _c;
         const h = L.grid.length;
         const w = Math.max(...L.grid.map((r) => r.length));
         const id = new Int16Array(w * h).fill(-1);
@@ -943,12 +2474,23 @@ try {
         );
         const pedal = new Uint8Array(n);
         const bridge = new Uint8Array(n);
+        const bow = new Int8Array(n).fill(-1);
+        const segno = new Int16Array(n).fill(-1);
+        const gate = [];
+        const pair = [];
         cells.forEach(({ c }, i) => {
+          var _a2;
           const from = (ch) => c.charCodeAt(0) - ch.charCodeAt(0);
           if (c >= "a" && c <= "d") pedal[i] = 1 << from("a");
           else if (c >= "A" && c <= "D") bridge[i] = 1 << from("A");
           else if (c >= "1" && c <= "4") bridge[i] = 16 << from("1");
+          bow[i] = "^>v<".indexOf(c);
+          gate[i] = (_a2 = GATE[c]) != null ? _a2 : null;
+          if (c === "@") pair.push(i);
         });
+        if (pair.length === 2) [segno[pair[0]], segno[pair[1]]] = [pair[1], pair[0]];
+        else if (pair.length) throw Error("".concat((_b = L.id) != null ? _b : "?", ": 记号要成对"));
+        const flag = (ch) => Uint8Array.from(cells, (q) => +(q.c === ch));
         const at = ([x, y]) => {
           var _a2;
           const i = id[y * w + x];
@@ -965,39 +2507,74 @@ try {
           next,
           pedal,
           bridge,
+          gate,
+          bow,
+          segno,
+          hush: flag("_"),
+          slide: flag("~"),
+          swap: flag("x"),
+          round: gate.reduce((m, g) => g && m % g[0] ? m * g[0] : m, 1),
+          // 拍子桥几拍一轮
           start: L.start.map(at),
           mark: L.mark.map(at),
+          stride: (_c = L.stride) != null ? _c : 1,
+          // 你一步走几格（只有一首终曲用得上）
           voices: L.echo.map((e) => {
             var _a2;
             return { ...e, map: MIRROR[(_a2 = e.mirror) != null ? _a2 : "none"] };
           })
         };
       }
-      const initial = (C) => ({ t: 0, pos: [...C.start], hist: [] });
+      const initial = (C) => ({ t: 0, pos: [...C.start], hist: [], ear: [] });
       const won = (C, S) => S.pos.every((p, i) => p === C.mark[i]);
       function pressed(C, pos) {
         let p = 0;
         for (const i of pos) p |= C.pedal[i];
         return p;
       }
-      function open(C, i, press, pos) {
+      function open(C, i, { t, pos }, press = pressed(C, pos)) {
         if (i < 0) return false;
         const b = C.bridge[i];
-        if (!b) return true;
-        return (b < 16 ? (press & b) !== 0 : (press & b >> 4) === 0) || pos.includes(i);
+        const g = C.gate[i];
+        if (!b && !g) return true;
+        return (g ? t % g[0] === g[1] : b < 16 ? (press & b) !== 0 : (press & b >> 4) === 0) || pos.includes(i);
+      }
+      function enter(C, from, d, S, press) {
+        const to = C.next[d][from];
+        if (to < 0) return -1;
+        const back = (d + 2) % 4;
+        return C.bow[from] === back || C.bow[to] === back || !open(C, to, S, press) ? -1 : to;
+      }
+      function travel(C, from, d, stride, S, press) {
+        const way = [from];
+        for (let k = 0; k < stride; k++) {
+          let to = enter(C, way.at(-1), d, S, press);
+          if (to < 0) break;
+          way.push(to);
+          while (C.slide[to] && (to = enter(C, to, d, S, press)) >= 0) way.push(to);
+          if (C.segno[way.at(-1)] >= 0) break;
+        }
+        return way;
       }
       function step(C, S, u) {
         const hist = [...S.hist, u];
+        const ear = [...S.ear, C.hush[S.pos[0]] ? -1 : u];
         const press = pressed(C, S.pos);
         const act = S.pos.map((from, v) => {
+          var _a;
           const f = v ? C.voices[v - 1] : null;
-          const d = v ? heard(f, S.t, hist) : u;
-          if (d < 0) return { d: -1, from, to: from, bump: false, src: -1 };
-          const to = C.next[d][from];
-          const ok = open(C, to, press, S.pos);
-          return { d, from, to: ok ? to : from, bump: !ok, src: v ? readIndex(f, S.t) : S.t };
+          const d = v ? heard(f, S.t, ear) : u;
+          if (d < 0) return { d: -1, from, to: from, way: [from], bump: false, src: -1 };
+          const way = travel(C, from, d, (_a = (f != null ? f : C).stride) != null ? _a : 1, S, press);
+          const end = way.at(-1);
+          const to = way.length > 1 && C.segno[end] >= 0 ? C.segno[end] : end;
+          return { d, from, to, way, bump: way.length < 2, src: v ? readIndex(f, S.t) : S.t };
         });
-        return { S: { t: S.t + 1, pos: act.map((a) => a.to), hist }, act };
+        if (act.length === 2 && act.some((a) => a.d >= 0 && !a.bump && C.swap[a.to])) {
+          [act[0].to, act[1].to] = [act[1].to, act[0].to];
+          act.forEach((a) => a.swap = true);
+        }
+        return { S: { t: S.t + 1, pos: act.map((a) => a.to), hist, ear }, act };
       }
       function trace(C, path, S = initial(C)) {
         return path.map((u) => {
@@ -1007,32 +2584,48 @@ try {
           return b;
         });
       }
-      function oldest(C, t) {
-        let lo = t;
+      function memory(C, t) {
+        const need = /* @__PURE__ */ new Set();
         for (const f of C.voices) {
+          const n = f.delay;
           if (f.kind === "tape") continue;
-          lo = Math.min(lo, Math.max(0, f.kind === "crab" ? (Math.floor(t / f.delay) - 1) * f.delay : t - f.delay));
+          if (f.kind === "loop") for (let i = 0; i < Math.min(t, n); i++) need.add(i);
+          else if (f.kind === "crab") {
+            const bar = Math.floor(t / n) * n;
+            for (let i = bar - 1 - t % n; bar && i >= bar - n; i--) need.add(i);
+            for (let i = bar; i < t; i++) need.add(i);
+          } else for (let i = Math.max(0, t - n); i < t; i++) if (readAt(f, i) >= 0) need.add(i);
         }
-        return lo;
+        return [...need].sort((a, b) => a - b);
       }
       function phase(C, t) {
-        let p = 0;
-        for (const f of C.voices)
-          p = p * 128 + (f.kind === "tape" ? Math.min(t, f.keys.length) : f.kind === "crab" ? t < f.delay ? t : f.delay + t % f.delay : Math.min(t, f.delay));
-        return p;
+        var _a;
+        let p = t % C.round;
+        let all = C.round;
+        for (const f of C.voices) {
+          const n = f.kind === "tape" ? f.keys.length : f.delay;
+          const turn = (_a = { crab: n, loop: n, slow: 2 }[f.kind]) != null ? _a : 1;
+          p = p * (n + turn) + (t < n ? t : n + (t - n) % turn);
+          all *= n + turn;
+        }
+        return [p, all];
       }
       function key(C, S) {
-        return [phase(C, S.t), ...S.pos, S.hist.slice(oldest(C, S.t)).join("")].join(" ");
+        return [phase(C, S.t)[0], ...S.pos, memory(C, S.t).map((i) => S.ear[i] + 1).join("")].join(" ");
       }
-      return { DIRS, MIRROR, readIndex, readAt, heard, compile, initial, won, pressed, open, step, trace, oldest, phase, key };
+      return { DIRS, MIRROR, readIndex, readAt, heard, compile, initial, won, pressed, open, enter, travel, step, trace, memory, phase, key };
     })();
     $m["strip.js"] = (() => {
       const { round, dash } = $m["plat.js"];
       const { readIndex, readAt } = $m["core.js"];
       const DIR = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
       const SANS = "sans-serif";
-      const reach = (f) => f.kind === "tape" ? 8 : f.kind === "crab" ? 2 * f.delay : f.delay;
-      function createStrip(cv) {
+      const reach = (f) => {
+        var _a;
+        return (_a = { tape: 8, crab: 2 * f.delay, loop: Math.max(4, 2 * f.delay) }[f.kind]) != null ? _a : f.delay;
+      };
+      function createStrip(cv, redrawn = () => {
+      }) {
         const x = cv.getContext("2d");
         let W = 0;
         let H = 0;
@@ -1057,8 +2650,11 @@ try {
           rows = [0, 1, 2],
           names = [],
           tell = [],
+          plan = [],
           pad = 96
         }) => {
+          var _a, _b;
+          redrawn();
           const V = C.start.length;
           const T = beats.length;
           const small = W < 640;
@@ -1069,8 +2665,13 @@ try {
           const live = perform < 0;
           col = small ? 32 : 42;
           const left = small ? 40 : 88;
-          const crab = C.voices.find((f) => f.kind === "crab");
-          const numH = crab ? 15 : 0;
+          const kind = (k) => C.voices.find((f) => f.kind === k);
+          const pair = (_a = kind("crab")) != null ? _a : kind("loop");
+          const bar = (_b = pair == null ? void 0 : pair.delay) != null ? _b : kind("slow") ? 2 : C.round > 1 ? C.round : 0;
+          const numH = bar ? 15 : 0;
+          const ear = (i) => C.hush[beats[i].act[0].from] ? -1 : beats[i].act[0].d;
+          const deaf = (i) => C.voices.some((f) => f.kind !== "tape") && (ear(i) < 0 || C.voices.every((f) => readAt(f, i) < 0));
+          const wide = (v) => (v ? C.voices[v - 1] : C).stride > 1;
           const R = Math.min(col * 0.37, (H - numH * 2) / (V * 2 + 0.8));
           const lane = (v) => numH + (H - numH * 2) * ((rows[v] + 0.5) / V);
           const ahead = Math.max(...C.voices.map(reach));
@@ -1102,10 +2703,10 @@ try {
           round(x, X(live ? T : at) - col / 2 + 1.5, 4, col - 3, H - 8, 6);
           x.fill();
           x.globalAlpha = 1;
-          if (crab) {
+          if (bar) {
             x.strokeStyle = INK;
             x.lineWidth = 1.5;
-            for (let t = 0; t <= T + crab.delay * 2; t += crab.delay) {
+            for (let t = 0; t <= T + Math.max(bar, ahead); t += bar) {
               const a = X(t) - col / 2;
               if (a < left - 4 || a > W - (live ? 0 : small ? 128 : 160)) continue;
               x.globalAlpha = 0.45;
@@ -1116,18 +2717,21 @@ try {
             }
             x.globalAlpha = 1;
           }
-          const arrow = (X0, Y0, d, bump, c, q) => {
+          const arrow = (X0, Y0, d, bump, c, q, two = false) => {
             x.save();
             x.translate(X0, Y0);
             x.rotate(DIR[d]);
             x.fillStyle = x.strokeStyle = c;
             const o = bump ? -q * 0.24 : -q * 0.06;
-            x.beginPath();
-            x.moveTo(q * 0.62 + o, 0);
-            x.lineTo(-q * 0.42 + o, -q * 0.58);
-            x.lineTo(-q * 0.42 + o, q * 0.58);
-            x.closePath();
-            x.fill();
+            const u = two ? 0.72 : 1;
+            for (const w of two ? [-0.3, 0.3] : [0]) {
+              x.beginPath();
+              x.moveTo(q * (0.62 * u + w) + o, 0);
+              x.lineTo(q * (-0.42 * u + w) + o, -q * 0.58 * u);
+              x.lineTo(q * (-0.42 * u + w) + o, q * 0.58 * u);
+              x.closePath();
+              x.fill();
+            }
             if (bump) {
               x.lineWidth = Math.max(2, q * 0.2);
               x.beginPath();
@@ -1145,12 +2749,21 @@ try {
             const r = R * pop;
             if (a <= 0 || X0 > W + col) return;
             x.globalAlpha = a * (st === "past" ? 0.46 : 1);
-            if (k === 0) {
+            if (!v && t < T && deaf(t)) {
+              x.strokeStyle = k === 2 ? INK : cols[k];
+              x.lineWidth = 1.8;
+              dash(x, [3, 3]);
+              x.beginPath();
+              x.arc(X0, Y0, r - 1, 0, Math.PI * 2);
+              x.stroke();
+              dash(x, []);
+              arrow(X0, Y0, d, bump, k === 2 ? INK : cols[k], r * 0.9);
+            } else if (k === 0) {
               x.fillStyle = cols[0];
               x.beginPath();
               x.arc(X0, Y0, r, 0, Math.PI * 2);
               x.fill();
-              arrow(X0, Y0, d, bump, css.paper, r);
+              arrow(X0, Y0, d, bump, css.paper, r, wide(v));
               if (st === "next") {
                 x.strokeStyle = INK;
                 x.lineWidth = 1.6;
@@ -1172,7 +2785,7 @@ try {
               x.beginPath();
               x.arc(X0, Y0, r - 1.6, 0, Math.PI * 2);
               x.stroke();
-              arrow(X0, Y0, d, bump, INK, r * 0.92);
+              arrow(X0, Y0, d, bump, INK, r * 0.92, wide(v));
             }
             x.globalAlpha = 1;
           };
@@ -1200,7 +2813,20 @@ try {
             x.fill();
             x.globalAlpha = 1;
           };
-          if (live && T)
+          for (let t = 0; t < T; t++) {
+            if (!beats[t].act[0].swap || !live && t > perform) continue;
+            const a = edge(X(t));
+            if (a <= 0) continue;
+            x.strokeStyle = INK;
+            x.globalAlpha = 0.6 * a;
+            x.lineWidth = 3;
+            x.beginPath();
+            x.moveTo(X(t), Math.min(lane(0), lane(1)) + R + 2);
+            x.lineTo(X(t), Math.max(lane(0), lane(1)) - R - 2);
+            x.stroke();
+            x.globalAlpha = 1;
+          }
+          if (live && T && ear(T - 1) >= 0)
             C.voices.forEach((f, k) => {
               const j = readAt(f, T - 1);
               if (j < 0) return;
@@ -1229,22 +2855,31 @@ try {
             }
           if (live) {
             C.voices.forEach((f, k) => {
-              var _a;
+              var _a2;
               if (f.kind === "tape") {
                 for (let t = T; t < Math.min(f.keys.length, T + 9) && X(t) + R < W - pad + 12; t++) {
-                  const d = (_a = f.map[f.keys[t]]) != null ? _a : -1;
+                  const d = (_a2 = f.map[f.keys[t]]) != null ? _a2 : -1;
                   d < 0 ? rest(k + 1, t) : note(k + 1, t, d, false, t === T ? "next" : "wait");
                 }
                 return;
               }
               for (let t = T; t < T + reach(f); t++) {
                 const i = readIndex(f, t);
-                if (i < 0) rest(k + 1, t);
-                else if (i < T) note(k + 1, t, f.map[beats[i].act[0].d], false, t === T ? "next" : "wait");
+                if (i < 0 || i < T && ear(i) < 0) rest(k + 1, t);
+                else if (i < T) note(k + 1, t, f.map[ear(i)], false, t === T ? "next" : "wait");
               }
-              slot(k + 1, readAt(f, T), 0.7);
+              const j = readAt(f, T);
+              const deaf2 = C.hush[T ? beats[T - 1].act[0].to : C.start[0]];
+              if (j >= 0) deaf2 ? rest(k + 1, j) : slot(k + 1, j, 0.7);
             });
             slot(0, T, 0.95);
+            plan.forEach((d, i) => {
+              if (X(T + i) + R > W - pad + 12) return;
+              if (i) slot(0, T + i, 0.4);
+              x.globalAlpha = i ? 0.5 : 1;
+              arrow(X(T + i), lane(0), d, false, skin[0] === 2 ? INK : cols[skin[0]], R * 0.86, wide(0));
+              x.globalAlpha = 1;
+            });
             x.font = "bold ".concat(small ? 13 : 15, "px ").concat(SANS);
             x.textAlign = "left";
             x.fillStyle = INK;
@@ -1255,23 +2890,21 @@ try {
             x.globalAlpha = 1;
             x.textAlign = "center";
           }
-          if (crab && live) {
+          if (bar && live) {
             x.font = "bold ".concat(small ? 11 : 12, "px sans-serif");
             x.fillStyle = INK;
-            const N = crab.delay;
-            const k = C.voices.indexOf(crab) + 1;
-            for (let t = 0; t < T + 2 * N; t++) {
+            for (let t = 0; t < T + Math.max(bar, ahead); t++) {
               const X0 = X(t);
               const a = edge(X0);
               if (a <= 0) continue;
-              if (t <= T) {
+              if (t <= T && !((pair == null ? void 0 : pair.kind) === "loop" && t >= bar)) {
                 x.globalAlpha = a * (t < T ? 0.95 : 0.55);
-                x.fillText(t % N + 1, X0, numH - 5);
+                x.fillText(t % bar + 1, X0, numH - 5);
               }
-              const i = readIndex(crab, t);
+              const i = pair ? readIndex(pair, t) : -1;
               if (i >= 0 && i <= T) {
                 x.globalAlpha = a * (i < T ? t < T ? 0.5 : 0.95 : 0.55);
-                x.fillText(i % N + 1, X0, H - numH + 6);
+                x.fillText(i % bar + 1, X0, H - numH + 6);
               }
             }
             x.globalAlpha = 1;
@@ -1308,7 +2941,7 @@ try {
               x.fillText(names[v], cx, Y0 + 0.5);
             }
           }
-          if (live && V === 2 && !crab && lane(0) - R > 17) {
+          if (live && V === 2 && !bar && Math.min(lane(0), lane(1)) - R > (rows[0] ? 19 : 17)) {
             x.font = "bold ".concat(small ? 10 : 11, "px ").concat(SANS);
             x.fillStyle = INK;
             x.fillText("下一拍", X(T), 11.5);
@@ -1322,702 +2955,6 @@ try {
         return s;
       }
       return { createStrip };
-    })();
-    $m["view.js"] = (() => {
-      const { createPress } = $m["press.js"];
-      const { translate, quirk } = $m["gl1.js"];
-      const { createStrip } = $m["strip.js"];
-      const { cv, P, makeCanvas, trouble } = $m["plat.js"];
-      const room = { width: 1, height: 1, to: null };
-      function fine(dpr) {
-        P.dpr = dpr;
-        cv.width = room.width = Math.round(P.W * dpr);
-        cv.height = room.height = Math.round(P.H * dpr);
-      }
-      const press = createPress(room);
-      if (!press) trouble("这台手机拿不到 WebGL", "");
-      const { gl } = press;
-      const shader = (type, src) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, translate("#version 300 es\nprecision highp float;" + src, type === gl.FRAGMENT_SHADER).s);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error("界面着色器：" + gl.getShaderInfoLog(s));
-        return s;
-      };
-      const prog = gl.createProgram();
-      gl.attachShader(
-        prog,
-        shader(gl.VERTEX_SHADER, "layout(location=0) in vec2 p;uniform vec4 r;out vec2 v;void main(){v=p;vec2 q=r.xy+p*r.zw;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);}")
-      );
-      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, "in vec2 v;uniform sampler2D t;uniform float k;out vec4 c;void main(){vec4 a=texture(t,v);c=vec4(a.rgb*mix(1.,a.a,k),a.a);}"));
-      gl.bindAttribLocation(prog, 0, "p");
-      gl.linkProgram(prog);
-      const at = Object.fromEntries(["r", "t", "k"].map((k) => [k, gl.getUniformLocation(prog, k)]));
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      gl.bindVertexArray(null);
-      function aside(w, h, f) {
-        const keep = { ...room };
-        const t = gl.createTexture();
-        const b = gl.createFramebuffer();
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
-        soft();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, b);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-        Object.assign(room, { width: w, height: h, to: b });
-        try {
-          return f();
-        } finally {
-          Object.assign(room, keep);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.deleteFramebuffer(b);
-          gl.deleteTexture(t);
-        }
-      }
-      const soft = () => {
-        for (const f of ["MIN", "MAG"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_".concat(f, "_FILTER")], gl.LINEAR);
-        for (const q of ["S", "T"]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_WRAP_".concat(q)], gl.CLAMP_TO_EDGE);
-      };
-      const layers = {};
-      const layer = (k) => {
-        var _a;
-        return (_a = layers[k]) != null ? _a : layers[k] = { cv: makeCanvas(), t: gl.createTexture(), at: null, dirty: true };
-      };
-      function paper(k, [x, y, w, h], f) {
-        const L = layer(k);
-        L.at = [x, y, w, h];
-        L.dirty = true;
-        const [a, b] = [Math.max(1, Math.round(w * P.dpr)), Math.max(1, Math.round(h * P.dpr))];
-        if (L.cv.width !== a || L.cv.height !== b) {
-          L.cv.width = a;
-          L.cv.height = b;
-        }
-        const g = L.cv.getContext("2d");
-        g.setTransform(P.dpr, 0, 0, P.dpr, -x * P.dpr, -y * P.dpr);
-        g.clearRect(x, y, w, h);
-        f(g);
-        return L.cv;
-      }
-      const strip = createStrip(layer("strip").cv);
-      const stripAt = (r) => {
-        layer("strip").at = r;
-        layer("strip").dirty = true;
-      };
-      function lay(L) {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, L.t);
-        if (L.dirty) {
-          L.dirty = false;
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, L.cv);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          soft();
-        }
-        const [x, y, w, h] = L.at;
-        gl.useProgram(prog);
-        gl.uniform1i(at.t, 0);
-        gl.uniform1f(at.k, quirk.premul ? 0 : 1);
-        gl.uniform4f(at.r, x / P.W, y / P.H, w / P.W, h / P.H);
-        gl.bindVertexArray(vao);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        gl.bindVertexArray(null);
-      }
-      function cover(names, only = false) {
-        var _a;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, cv.width, cv.height);
-        gl.disable(gl.DEPTH_TEST);
-        if (only) {
-          gl.clearColor(1, 1, 1, 1);
-          gl.clear(gl.COLOR_BUFFER_BIT);
-        }
-        gl.enable(gl.BLEND);
-        gl.blendEquation(gl.FUNC_ADD);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        for (const k of names) if ((_a = layers[k]) == null ? void 0 : _a.at) lay(layers[k]);
-        gl.disable(gl.BLEND);
-      }
-      return { fine, press, aside, paper, strip, stripAt, cover, cv, P };
-    })();
-    $m["ui.js"] = (() => {
-      const { round, now } = $m["plat.js"];
-      const face = (g, size, bold) => g.font = "".concat(bold ? "bold " : "").concat(size, "px sans-serif");
-      function text(g, t, x, y, { size = 15, bold = true, color, align = "left" } = {}) {
-        face(g, size, bold);
-        g.textAlign = align;
-        g.textBaseline = "middle";
-        g.fillStyle = color;
-        g.fillText(t, x, y);
-      }
-      const wide = (g, t, size, bold = true) => (face(g, size, bold), g.measureText(t).width);
-      const known = {};
-      function wrap(g, t, size, width, bold = true) {
-        var _a, _b, _c;
-        face(g, size, bold);
-        const book = (_b = known[_a = size + (bold ? "b" : "")]) != null ? _b : known[_a] = {};
-        const span = (s) => [...s].reduce((n, c) => {
-          var _a2;
-          return n + ((_a2 = book[c]) != null ? _a2 : book[c] = g.measureText(c).width);
-        }, 0);
-        const out = [""];
-        let used = 0;
-        const line = (s) => (out.push(s), used = span(s));
-        const add = (s) => {
-          var _a2, _b2;
-          const w = span(s);
-          const i = out.length - 1;
-          if (used + w > width && !"，。：；、！？）」…".includes(s)) {
-            const open = (_b2 = (_a2 = /[「（]$/.exec(out[i])) == null ? void 0 : _a2[0]) != null ? _b2 : "";
-            if (open) out[i] = out[i].slice(0, -1);
-            line(open);
-          }
-          if (s === " " && !out[out.length - 1]) return;
-          out[out.length - 1] += s;
-          used += w;
-        };
-        for (const w of (_c = t.match(/[\w.<>,/~-]+|\n|./g)) != null ? _c : []) {
-          if (w === "\n") line("");
-          else if (span(w) <= width) add(w);
-          else for (const c of w) add(c);
-        }
-        return out;
-      }
-      function box(g, x, y, w, h, r, fill) {
-        g.beginPath();
-        r ? round(g, x, y, w, h, r) : g.rect(x, y, w, h);
-        g.fillStyle = fill;
-        g.fill();
-      }
-      function keycap(g, x, y, d, s, ink, page) {
-        box(g, x, y, s, s + 2, 5, ink);
-        box(g, x + 2, y + 1.5, s - 4, s - 5, 4, page);
-        g.save();
-        g.translate(x + s / 2, y + s / 2 - 0.5);
-        g.rotate(d * Math.PI / 2);
-        g.fillStyle = ink;
-        g.beginPath();
-        g.moveTo(0, -s * 0.2);
-        g.lineTo(s * 0.19, s * 0.14);
-        g.lineTo(-s * 0.19, s * 0.14);
-        g.closePath();
-        g.fill();
-        g.restore();
-      }
-      const spots = {};
-      let turned = -1e9;
-      let since = -1e9;
-      let fresh = false;
-      const turn = (page) => page === "page" && (turned = since = now(), fresh = true);
-      const shown = () => fresh && (turned = since = now(), fresh = false);
-      const settle = () => (turned = -1e9, fresh = false);
-      const spot = (page, x, y, w, h, f, t) => {
-        spots[page].push({ x, y, w, h, f, t });
-        turn(page);
-      };
-      const clear = (page) => {
-        spots[page] = [];
-        turn(page);
-      };
-      const wipe = () => Object.keys(spots).forEach(clear);
-      function button(g, page, x, y, w, h, label, f, { ink, sheet, big, size = 16 }) {
-        if (big) box(g, x, y, w, h, 3, ink);
-        else {
-          box(g, x, y, w, h, 3, ink);
-          box(g, x + 1.5, y + 1.5, w - 3, h - 3, 2, sheet);
-        }
-        text(g, label, x + w / 2, y + h / 2 + 1, { size, color: big ? sheet : ink, align: "center" });
-        spot(page, x, y, w, h, f, label);
-      }
-      const where = (t) => {
-        for (const k in spots) for (const b of spots[k]) if (b.t === t) return [b.x + b.w / 2, b.y + b.h / 2];
-        return null;
-      };
-      const hit = (x, y) => {
-        const t = now();
-        const rash = Math.abs(t - turned) <= 350 && t - since < 1500;
-        if (rash) turned = t;
-        for (const k in spots) if (k !== "page" || !rash) {
-          for (const b of spots[k]) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
-        }
-        return null;
-      };
-      return { text, wide, wrap, box, keycap, shown, settle, spot, clear, wipe, button, where, hit };
-    })();
-    $m["scene.js"] = (() => {
-      const { camera } = $m["press.js"];
-      const { DIRS, pressed } = $m["core.js"];
-      const TILT = 0.6;
-      const TILE_H = 0.34;
-      const GAP = 0.47;
-      const BURST = 640;
-      const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-      const ease = (t) => 1 - (1 - t) ** 3;
-      const back = (t) => {
-        const c = 1.9;
-        return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
-      };
-      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-      const mix = (a, b, t) => a + (b - a) * t;
-      const RADII = [
-        [0.225, 0, 0.42, 0.14],
-        [0.335, 0.25, 0.23, 0.035],
-        [0.455, 0.375, 0.13, 0.025]
-      ];
-      function createScene(C, look, skin = [0, 1, 2]) {
-        const V = C.start.length;
-        const night = look.night;
-        const base = night ? 1 : 0;
-        const bridgeT = new Float32Array(C.n);
-        const pedalT = new Float32Array(C.n);
-        const homeT = new Float32Array(V);
-        const actors = C.start.map((p) => ({
-          from: p,
-          to: p,
-          d: -1,
-          bump: false,
-          t0: -1e9,
-          dur: 1,
-          x: 0,
-          y: 0,
-          z: 0,
-          lift: 0,
-          sx: 1,
-          sz: 1
-        }));
-        const s = {
-          C,
-          state: null,
-          prev: null,
-          t0: -1e9,
-          dur: 1,
-          queue: [],
-          trail: [],
-          // 头三关：接下来要走的路，[从哪一格, 往哪走, 谁走]
-          glow: [0, 0, 0],
-          burst: -1e9,
-          // 过关那一刻：几个靶子上一起荡开墨圈，看得出是同时到的
-          showNext: true,
-          paths: null,
-          ghost: null,
-          // 提示：各个声部该同时站到哪几格
-          fly: [],
-          // 正从你这儿飞往回声的键
-          pace: 260,
-          // 飞多久
-          wall: 420
-          // 撞墙时弹出的那段墙立多久
-        };
-        const cell = (i) => C.cells[i];
-        s.set = (S, act, now, dur = 130) => {
-          s.prev = act ? s.state : S;
-          s.t0 = act ? now : -1e9;
-          s.dur = dur;
-          s.state = S;
-          s.fly = C.voices.flatMap(
-            (f, i) => (act == null ? void 0 : act[0].d) >= 0 && f.kind === "canon" && f.delay === 1 ? [{ v: i + 1, d: act[0].d, to: f.map[act[0].d], t0: now + 50 }] : []
-          );
-          actors.forEach((a, v) => {
-            if (act) {
-              const q = act[v];
-              Object.assign(a, { from: q.from, to: q.to, d: q.d, bump: q.bump, t0: now, dur: q.d < 0 ? 1 : dur });
-            } else Object.assign(a, { from: S.pos[v], to: S.pos[v], d: -1, bump: false, t0: -1e9 });
-          });
-        };
-        s.back = (S, act, now, dur = 90) => {
-          s.prev = s.state = S;
-          s.t0 = -1e9;
-          s.fly = [];
-          actors.forEach((a, v) => {
-            const q = act[v];
-            Object.assign(a, { from: q.to, to: q.from, d: -1, bump: false, t0: now, dur });
-          });
-        };
-        s.update = (now, dt) => {
-          const late = now - s.t0 < s.dur * 0.75;
-          const S = late ? s.prev : s.state;
-          const press = pressed(C, S.pos);
-          let moving = late;
-          const go = (arr, i, d) => {
-            if (Math.abs(d) > 1e-4) {
-              arr[i] += d;
-              moving = true;
-            }
-          };
-          for (let i = 0; i < C.n; i++) {
-            const b = C.bridge[i];
-            const on = b ? (b < 16 ? press & b : !(press & b >> 4)) || S.pos.includes(i) ? 1 : 0 : 0;
-            go(bridgeT, i, clamp(on - bridgeT[i], -dt * 7, dt * 6));
-            go(pedalT, i, clamp((C.pedal[i] && S.pos.includes(i) ? 1 : 0) - pedalT[i], -dt * 9, dt * 14));
-          }
-          for (let v = 0; v < V; v++)
-            go(
-              homeT,
-              v,
-              clamp((s.state.pos[v] === C.mark[v] && now - s.t0 > s.dur * 0.7 ? 1 : 0) - homeT[v], -dt * 8, dt * 9)
-            );
-          const home = s.state.pos.filter((p, v) => p === C.mark[v]).length;
-          s.beat = home && home < V ? now % 1200 / 1200 : 1;
-          if (s.beat < 0.34 || now < s.burst + BURST + 40 || s.fly.some((f) => now < f.t0 + s.pace + 200)) moving = true;
-          for (const a of actors) {
-            if (now - a.t0 < Math.max(a.dur + 40, a.bump ? s.wall + 20 : 0)) moving = true;
-            const t = clamp((now - a.t0) / a.dur);
-            const A = cell(a.from);
-            const B = cell(a.to);
-            let x = mix(A.x, B.x, ease(t));
-            let y = mix(A.y, B.y, ease(t));
-            let z = 0;
-            let sq = 0;
-            if (a.d >= 0 && !a.bump) {
-              z = Math.sin(t * Math.PI) * 0.16;
-              sq = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.1 - (t > 0.8 ? Math.sin((t - 0.8) * 5 * Math.PI) * 0.1 : 0);
-            }
-            if (a.bump && a.d >= 0) {
-              const k = Math.sin(t * Math.PI) * 0.17 * (1 - t * 0.3);
-              x += DIRS[a.d][0] * k;
-              y += DIRS[a.d][1] * k;
-              sq = -Math.sin(t * Math.PI) * 0.12;
-            }
-            const pz = (i) => 0.075 * (C.pedal[i] ? 1 - 0.72 * pedalT[i] : 0);
-            a.x = x;
-            a.y = y;
-            a.z = z + mix(pz(a.from), pz(a.to), t);
-            a.sz = 1 + sq;
-            a.sx = 1 - sq * 0.5;
-          }
-          return moving;
-        };
-        const blocks = [];
-        const rings = [];
-        const decals = [];
-        const overs = [];
-        const ink = (a, b, c = 0) => [a, b, night ? 1 : c, 0];
-        const block = (x, y, z, hx, hy, h, r, lit, shade, bevel = 0.03, rot = 0) => blocks.push(x, y, z, rot, hx, hy, h, r, ...lit, ...shade, bevel, 1, 0, 0);
-        const ring = (x, y, z, R, r, h, lit, shade, bevel) => rings.push(x, y, z, 0, R, r, h, 0, ...lit, ...shade, bevel, 1, 0, 0);
-        const decal = (x, y, z, rot, ex, ey, t, r, I, alpha, kind, p1 = 0, p2 = 0) => {
-          var _a;
-          return decals.push(x, y, z, rot, ex, ey, t, r, I[0], I[1], night && I !== line ? 1 : (_a = I[2]) != null ? _a : 0, alpha, kind, p1, p2, 0);
-        };
-        const bare = (x, y, z, e, I) => decals.push(x, y, z, 0, e, e, 0, 0.05, ...I, 1, 2, 0, 0, 0);
-        const over = (x, y, z, rot, ex, ey, t, r, I, alpha, kind, p1 = 0, p2 = 0) => {
-          var _a;
-          return overs.push(x, y, z, rot, ex, ey, t, r, I[0], I[1], (_a = I[2]) != null ? _a : 0, alpha, kind, p1, p2, 0);
-        };
-        const vink = [
-          [1, 0, 0],
-          [0, 1, 0],
-          [0, 0, 1]
-        ];
-        const vlit = [ink(1, 0), ink(0, 1), [0, 0, 1, 0]];
-        const vshade = [
-          [1, 0.62, base, 0.35],
-          [0.55, 1, base, 0.35],
-          [0.55, 0.12, 1, 0.2]
-        ];
-        vlit[0][3] = 0.85;
-        vlit[1][3] = 0.5;
-        vlit[2][3] = 0.3;
-        const DARK = [1, 1, 0];
-        const PAPER = [0, 0, 0];
-        const tint = (k) => vink[k].map((q) => q * (k === 2 ? 1 : 0.42));
-        let line = DARK;
-        const glyph = (i, x, y, z, I, e) => decal(x, y, z, 0, e, e, 0, 0, I, 1, 14, i);
-        s.build = (now) => {
-          var _a, _b;
-          blocks.length = rings.length = decals.length = overs.length = 0;
-          const top = ink(0, 0);
-          const side = (_a = s.side) != null ? _a : [night ? 0.45 : 0.3, 0.78, base, 0.9];
-          const G = -TILE_H;
-          line = (_b = s.line) != null ? _b : [1, 1, 0];
-          C.cells.forEach(({ x, y }, i) => {
-            var _a2;
-            const b = C.bridge[i];
-            const z = G;
-            if (b) {
-              const t = back(clamp(bridgeT[i]));
-              const bi = b < 16 ? Math.log2(b) : Math.log2(b >> 4);
-              const inv = b >= 16;
-              const h = TILE_H * t;
-              if (h <= 0.012) bare(x, y, -0.021, 0.455, (_a2 = s.base) != null ? _a2 : [0, 0, 0]);
-              if (h > 0.012) block(x, y, z, 0.43, 0.43, h, 0.06, top, side);
-              else decal(x, y, -0.02, 0, 0.4, 0.4, 0.018, 0.05, line, 1, 4, 5.2, 0.55);
-              const zt = h > 0.012 ? z + h + 4e-3 : -0.02;
-              if (inv)
-                decal(
-                  x,
-                  y,
-                  zt,
-                  0,
-                  h > 0.012 ? 0.345 : 0.3,
-                  h > 0.012 ? 0.345 : 0.3,
-                  0.018,
-                  0.03,
-                  h > 0.012 ? DARK : line,
-                  1,
-                  3
-                );
-              glyph(bi, x, y, zt, h > 0.012 ? DARK : line, h > 0.012 ? 0.375 : 0.34);
-              return;
-            }
-            block(x, y, z, GAP, GAP, TILE_H, 0.07, top, side);
-            if (C.pedal[i]) {
-              const h = 0.075 * (1 - 0.72 * pedalT[i]);
-              block(x, y, 0, 0.41, 0.41, h, 0.06, ink(1, 1), [1, 1, base, 0], 0.02);
-              glyph(Math.log2(C.pedal[i]), x, y, h + 4e-3, [0, 0, 0], 0.355);
-            }
-          });
-          const pins = [];
-          const chips = [];
-          C.mark.forEach((m, v) => {
-            var _a2;
-            const { x, y } = cell(m);
-            const k = skin[v];
-            const ped = C.pedal[m];
-            const z = (ped ? 0.075 * (1 - 0.72 * pedalT[m]) : 0) + 8e-3;
-            const h = homeT[v];
-            const g = Math.max(s.glow[v], h);
-            const p = h ? 0 : Math.sin(clamp(s.beat / 0.34) * Math.PI) * 0.05;
-            const R = RADII[k][0] + p;
-            const I = vink[k];
-            const size = ped ? Math.min(RADII[k][0], 0.37) : RADII[k][0];
-            const lid = (a, w2) => w2 !== v && Math.hypot(a.x - x, a.y - y) < 0.5 && (ped ? h > 0 || RADII[skin[w2]][0] + 0.05 >= size : !h && RADII[skin[w2]][0] >= size);
-            if (actors.some(lid) && !((_a2 = s.ghost) == null ? void 0 : _a2.includes(m))) pins.push([x, y, z, k]);
-            if (ped && k < 2) decal(x, y, z - 2e-3, 0, R + 0.045, R + 0.045, 0, 0, PAPER, 1, 0);
-            if (h > 0) decal(x, y, z - 3e-3, 0, 0.47 * h, 0.47 * h, 0, 0.07, tint(k), ped ? 0 : 1, 2);
-            if (k === 2 && ped) {
-              const Y = [0, 1, 1];
-              decal(x, y, z, 0, 0.37, 0.37, 0, 0, [0, 0, 1], 1, 0);
-              decal(x, y, z + 1e-3, 0, 0.37 + p, 0.37 + p, 0.018 + g * 0.01, 0, Y, 1, 1);
-              decal(x, y, z + 1e-3, 0, 0.285 + p, 0.285 + p, 0.018 + g * 0.01, 0, Y, 1, 1);
-              decal(x, y, z + 1e-3, 0, 0.37, 0.37, 0.015 + g * 0.012, 0, Y, 1, 5);
-              return;
-            }
-            if (k === 2) {
-              const Y = [0, 1, 1];
-              const r = RADII[2][1] + p;
-              if (!h) decal(x, y, z - 3e-3, 0, 0.47, 0.47, 0, 0.07, [0, 0, 1], 1, 2);
-              decal(x, y, z, 0, R, R, 0.016 + g * 0.01, 0, Y, 1, 1);
-              decal(x, y, z, 0, r, r, 0.016 + g * 0.01, 0, Y, 1, 1);
-              decal(x, y, z, 0, 0.455, 0.455, 0.013 + g * 0.012, 0, Y, 1, 5);
-              return;
-            }
-            decal(x, y, z, 0, R, R, 0.027 + g * 0.02, 0, I, 1, 1);
-            decal(x, y, z, 0, 0.455, 0.455, 0.015 + g * 0.018, 0, I, 1, 5);
-          });
-          const w = (now - s.burst) / BURST;
-          if (w >= 0 && w < 1)
-            C.mark.forEach((m, v) => {
-              const { x, y } = cell(m);
-              for (const lag of [0.24, 0]) {
-                const t = clamp((w - lag) / (1 - lag));
-                const R = 0.42 + 0.95 * ease(t);
-                const thick = 0.085 * (1 - t);
-                if (t <= 0) continue;
-                decal(x, y, 0.09, 0, R + 0.02, R + 0.02, thick + 0.02, 0, PAPER, 1, 1);
-                decal(x, y, 0.091, 0, R, R, thick, 0, vink[skin[v]], 1, 1);
-              }
-            });
-          const late = [];
-          const taken = (x, y) => actors.some((a) => Math.hypot(a.x - x, a.y - y) < 0.5);
-          s.trail.forEach(([i, d, who], n) => {
-            const A = cell(i);
-            const to = C.next[d][i];
-            const { x, y } = cell(to);
-            const [dx, dy] = DIRS[d];
-            const I = vink[skin[who]];
-            const z = 0.012 + (C.pedal[to] ? 0.075 * (1 - 0.72 * pedalT[to]) : 0);
-            for (const k of [0.3, 0.7]) decal(A.x + dx * k, A.y + dy * k, z, 0, 0.04, 0.04, 0, 0, I, 1, 0);
-            if (n) {
-              decal(x, y, z, 0, 0.17, 0.17, 0, 0, PAPER, 1, 0);
-              decal(x, y, z + 1e-3, TURN[d], 0.11, 0.11, 0, 0, I, 1, 6);
-              return;
-            }
-            const key = (X, Y, Z, u) => {
-              decal(X, Y + 0.025 * u, Z, 0, 0.21 * u, 0.235 * u, 0, 0.06 * u, DARK, 1, 2);
-              decal(X, Y, Z + 1e-3, 0, 0.18 * u, 0.18 * u, 0, 0.04 * u, PAPER, 1, 2);
-              decal(X, Y, Z + 2e-3, TURN[d], 0.12 * u, 0.12 * u, 0, 0, DARK, 1, 6);
-            };
-            if (taken(x, y))
-              late.push([() => {
-              }, () => key(x - 0.33, y - 0.33 + 0.7 * Math.sin(TILT), z + 0.7 * Math.cos(TILT), 0.85)]);
-            else key(x, y, z, 1);
-          });
-          if (s.paths)
-            s.paths.forEach((list, v) => {
-              const o = (v - (s.paths.length - 1) / 2) * 0.11;
-              for (const [f, t, t0] of list) {
-                const A = cell(f);
-                const B = cell(t);
-                const k = clamp((now - t0) / 150);
-                over(
-                  (A.x + B.x) / 2 + o,
-                  (A.y + B.y) / 2 + o,
-                  0.012,
-                  Math.atan2(B.y - A.y, B.x - A.x),
-                  0.5,
-                  0.085,
-                  0.085,
-                  0,
-                  vink[skin[v]],
-                  0.9,
-                  7,
-                  k
-                );
-              }
-            });
-          for (const i of new Set(s.ghost)) {
-            const { x, y } = cell(i);
-            const who = skin.filter((_, v) => s.ghost[v] === i);
-            const on = taken(x, y);
-            const up = on ? 0.7 : 0;
-            const z = (C.pedal[i] ? 0.075 * (1 - 0.72 * pedalT[i]) : 0) + 0.02 + up * Math.cos(TILT);
-            const y1 = y + up * Math.sin(TILT);
-            const hoop = () => {
-              if (on) decal(x, y1, z, 0, 0.42, 0.42, 0.04, 0, PAPER, 1, 1);
-              else decal(x, y1, z, 0, 0.44, 0.44, 0, 0, PAPER, 1, 0);
-              decal(x, y1, z + 1e-3, 0, 0.42, 0.42, 0.022, 0, DARK, 1, 13, 12, 0.6);
-            };
-            const names = () => who.forEach((k, j) => {
-              const X = on ? x + 0.34 - j * 0.32 : x + (j - (who.length - 1) / 2) * 0.27;
-              const Y = on ? y1 - 0.36 : y1;
-              const u = on ? 0.62 : who.length > 1 ? 0.72 : 1;
-              if (on) decal(X, Y, z + 2e-3, 0, 0.185, 0.185, 0, 0, DARK, 1, 0);
-              if (on) decal(X, Y, z + 3e-3, 0, 0.165, 0.165, 0, 0, PAPER, 1, 0);
-              if (k === 0) decal(X, Y, z + 4e-3, 0, 0.15 * u, 0.15 * u, 0, 0, vink[0], 1, 0);
-              else decal(X, Y, z + 4e-3, 0, 0.2 * u, 0.2 * u, 0.034 * u, 0, vink[k], 1, 1);
-              if (k === 2) decal(X, Y, z + 5e-3, 0, 0.215 * u, 0.215 * u, 8e-3, 0, DARK, 1, 1);
-            });
-            if (on) late.push([hoop, names]);
-            else [hoop, names].forEach((f) => f());
-          }
-          const fence = (i, d, up) => {
-            const [dx, dy] = DIRS[d];
-            const { x, y } = cell(i);
-            const slab = (e, h, lit, shade) => block(x + dx * 0.5, y + dy * 0.5, 0, dx ? e : 0.33 + e, dy ? e : 0.33 + e, h, 0.03, lit, shade, 0.01);
-            slab(0.075, 0.02 + 0.2 * up, ink(1, 1), [1, 1, base, 0]);
-            slab(0.035, 0.03 + 0.2 * up, ink(0, 0), ink(0, 0));
-          };
-          actors.forEach((a, v) => {
-            const w2 = a.bump && a.d >= 0 ? (now - a.t0) / s.wall : 1;
-            if (w2 < 1)
-              fence(
-                a.from,
-                a.d,
-                Math.sin(Math.min(1, w2 * 1.6) * Math.PI * 0.5) * (w2 > 0.55 ? 1 - ease((w2 - 0.55) / 0.45) : 1)
-              );
-            const k = skin[v];
-            const [R, r, h, bev] = RADII[k];
-            const z = a.z;
-            const under = pedalT[a.to];
-            const home = C.mark.findIndex((m, w3) => m === a.to && homeT[w3] > 0.5);
-            if (under > 0.02 && k < 2) {
-              const e = R + 0.05 * under;
-              decal(a.x, a.y, z + 7e-3, 0, e, e, 0, 0, home < 0 ? PAPER : tint(skin[home]), 1, 0);
-            }
-            if (k === 0) block(a.x, a.y, z, R * a.sx, R * a.sx, h * a.sz, R * a.sx, vlit[0], vshade[0], bev);
-            else {
-              ring(a.x, a.y, z, R * a.sx, r * a.sx, h * a.sz, vlit[k], vshade[k], bev);
-              if (k === 2) decal(a.x, a.y, z + 6e-3, 0, R + 0.028, R + 0.028, 0.016, 0, DARK, 1, 1);
-            }
-          });
-          for (const [x0, y0, z0, k] of pins) {
-            const x = x0 - 0.35;
-            const y = y0 + 0.35 + 0.3 * Math.sin(TILT);
-            const z = z0 + 0.3 * Math.cos(TILT);
-            const I = k === 2 ? DARK : vink[k];
-            decal(x, y, z, 0, 0.175, 0.175, 0, 0, DARK, 1, 0);
-            decal(x, y, z + 1e-3, 0, 0.153, 0.153, 0, 0, k === 2 ? vink[2] : PAPER, 1, 0);
-            decal(x, y, z + 2e-3, 0, 0.08, 0.08, 0.021, 0, I, 1, 1);
-            decal(x, y, z + 2e-3, 0, 0.128, 0.128, 0.013, 0, I, 1, 5);
-          }
-          late.forEach((q) => q[0]());
-          if (s.showNext)
-            s.queue.forEach((q) => {
-              const a = actors[q.v];
-              if (!a || q.d < 0 && !q.wait) return;
-              const mates = actors.filter((b, w2) => w2 !== q.v && Math.hypot(b.x - a.x, b.y - a.y) < 0.5).length;
-              const k = skin[q.v];
-              const lone = !mates && k !== 0;
-              const z = a.z + (lone ? RADII[k][2] * 0.55 : 0.47);
-              const side2 = mates && V > 2 ? k === 2 ? 0.16 : -0.16 : 0;
-              const x = a.x;
-              const y = a.y - side2;
-              const u = V > 2 && mates ? 0.8 : 1;
-              const I = lone ? DARK : [0, 0, 0];
-              const f = q.d >= 0 && s.fly.find((f2) => f2.v === q.v);
-              const t = f ? clamp((now - f.t0) / s.pace) : 1;
-              if (!lone)
-                decal(x, y, z, 0, 0.165 * u, 0.165 * u, 0, 0, k === 1 ? [0.55, 1, 0] : k === 0 ? [1, 0.62, 0] : DARK, 1, 0);
-              else decal(a.x, a.y, a.z + 0.012, 0, RADII[k][1] * a.sx, RADII[k][1] * a.sx, 0, 0, [0, 0, 0], 1, 0);
-              const old = t < 1 && a.d >= 0 && now - a.t0 < a.dur;
-              if (t < 1) {
-                const me = actors[0];
-                const e2 = t * t * (3 - 2 * t);
-                const X = mix(me.x, x, e2);
-                const Y = mix(me.y, y, e2);
-                const Z = mix(me.z + RADII[skin[0]][2], z, e2) + Math.sin(t * Math.PI) * 0.3 + 0.05;
-                chips.push([X, Y, Z, mix(TURN[f.d], TURN[f.to], e2)]);
-                if (!old) return;
-              }
-              if (q.wait && !old) {
-                for (const i of [-1, 0, 1]) decal(x + i * 0.092 * u, y, z + 4e-3, 0, 0.03 * u, 0.03 * u, 0, 0, I, 1, 0);
-                return;
-              }
-              const way = old ? a.d : q.d;
-              if (!old && q.stop) fence(a.to, q.d, 0.3 * (f ? clamp((now - f.t0 - s.pace) / 120) : 1));
-              const rot = TURN[way];
-              const pop = f && !old ? 1 + 0.5 * clamp(1 - (now - f.t0 - s.pace) / 160) : 1;
-              const e = 0.105 * u * pop;
-              decal(x, y, z + 4e-3, rot, e, e, 0, 0, I, 1, 6);
-            });
-          late.forEach((q) => q[1]());
-          for (const [x, y, z, rot] of chips) {
-            decal(x, y, z, 0, 0.2, 0.2, 0, 0, PAPER, 1, 0);
-            decal(x, y, z + 2e-3, 0, 0.175, 0.175, 0, 0, vink[skin[0]], 1, 0);
-            decal(x, y, z + 4e-3, rot, 0.1, 0.1, 0, 0, PAPER, 1, 6);
-          }
-          return {
-            blocks: new Float32Array(blocks),
-            rings: new Float32Array(rings),
-            decals: new Float32Array(decals),
-            overs: new Float32Array(overs),
-            groundZ: -TILE_H
-          };
-        };
-        s.spot = (at) => {
-          if (typeof at !== "number") return at[2] ? [at[0] + 0.5, at[1], 0] : [at[0], at[1] + GAP, -TILE_H];
-          const a = actors[at];
-          const [R, , h] = RADII[skin[at]];
-          return [a.x, a.y - R * 0.86, a.z + h];
-        };
-        s.fit = (w, h, [l, t, r, b]) => ({
-          scale: Math.min(
-            (r - l) / (C.w + 0.6),
-            (b - t) / ((C.h + 0.4) * Math.cos(TILT) + 0.55),
-            clamp(Math.min(h > w ? w * 1.6 : w, h * 1.6) / 11, 84, 150)
-          ),
-          ox: (l + r - w) / 2,
-          oy: (t + b - h) / 2
-        });
-        s.camera = (w, h, lens) => {
-          const cam = camera({ cx: (C.w - 1) / 2, cy: (C.h - 1) / 2, tilt: TILT, w, h, ...lens });
-          cam.bounds = [-0.6, -0.6, C.w - 0.4, C.h - 0.4];
-          return cam;
-        };
-        s.under = (cam, q) => C.cells.some(({ x, y }) => {
-          const [l, t] = cam.project(x - GAP, y - GAP, 0.5);
-          const [r, b] = cam.project(x + GAP, y + GAP, -TILE_H);
-          return r > q.left && l < q.right && b > q.top && t < q.bottom;
-        });
-        return s;
-      }
-      return { RADII, createScene };
     })();
     $m["synth.js"] = (() => {
       function makeSynth() {
@@ -2468,7 +3405,7 @@ try {
       return { ROOM, tank };
     })();
     $m["shelf.js"] = (() => {
-      const SHELF = "felt67 mute69 mute72 mute64 mute62 felt72 mute74 mute76 mute67 felt76 mute79 mute81 felt62 mute60 mute57 vibe60 mute55 vibe64 vibe69 vibe55 mute52 mute50 bass36 pad60 pad67 felt79 felt60 pad55 pad62 pad64 bass38 pad57 bass40 pad69 bass41 bass43 bass45 mute84 felt64 felt69 vibe67 vibe52 mute48 vibe57 vibe48 mute43 mute45 felt65 vibe50 register roller paper up down tick".split(" ");
+      const SHELF = "felt69 mute74 mute72 mute64 mute67 felt72 mute76 mute69 felt60 mute62 mute55 mute57 felt62 mute60 felt64 vibe57 mute52 vibe60 vibe48 mute50 mute43 mute45 vibe50 mute48 vibe52 bass36 pad60 pad67 felt79 pad55 pad62 pad64 bass38 pad57 bass40 pad69 bass41 bass43 bass45 felt74 mute79 felt67 vibe62 vibe55 felt65 mute84 mute81 vibe67 pad50 felt76 vibe64 felt52 felt55 felt57 vibe45 mute40 vibe36 mute38 mute31 mute33 vibe38 mute36 vibe40 vibe43 celesta84 mute88 mute86 celesta86 mute91 celesta88 mute93 celesta91 mute96 celesta74 celesta76 celesta79 celesta81 celesta64 celesta67 celesta69 celesta72 felt59 pad59 pad52 felt81 vibe69 vibe72 felt86 felt84 felt91 mute98 vibe79 vibe76 vibe84 felt50 celesta62 celesta57 celesta60 vibe74 vibe33 mute26 mute28 register roller paper up down tick".split(" ");
       return { SHELF };
     })();
     $m["notes.js"] = (() => {
@@ -2485,7 +3422,15 @@ try {
       let busy = 0;
       const has = (k) => bank.has(k);
       const note = (n, m) => bank.get(n + m);
+      const lately = /* @__PURE__ */ new Set();
+      function thin() {
+        const keep = /* @__PURE__ */ new Set([...Object.keys(FX), ...[...lately].slice(-60)]);
+        for (const k of [...bank.keys()]) if (!keep.has(k)) bank.delete(k), asked.delete(k);
+        return bank.size;
+      }
       function ask(n, m = "") {
+        lately.delete(n + m);
+        lately.add(n + m);
         if (asked.has(n + m)) return;
         asked.add(n + m);
         queue.push([n, m]);
@@ -2535,7 +3480,7 @@ try {
         }).then(() => busy--);
       }
       const waiting = () => queue.length + busy;
-      return { stat, has, note, ask, pump, waiting };
+      return { stat, has, note, thin, ask, pump, waiting };
     })();
     $m["ramp.js"] = (() => {
       const { ears } = $m["plat.js"];
@@ -3009,6 +3954,4195 @@ try {
       const MUTE = { s: { stop: nop }, g: { gain: { value: 0, setValueAtTime: nop, exponentialRampToValueAtTime: nop, setTargetAtTime: nop, cancelScheduledValues: nop } } };
       return { INST, endParts, partsOf, createRig, createAudio, beatOf, lap, passes, length, timeline };
     })();
+    $m["letter.js"] = /* @__PURE__ */ (() => {
+      const poly = (x, p) => {
+        x.beginPath();
+        for (let i = 0; i < p.length; i += 2) i ? x.lineTo(p[i], p[i + 1]) : x.moveTo(p[i], p[i + 1]);
+        x.closePath();
+        x.fill();
+      };
+      const STROKES = {
+        a: [
+          // 又、亻
+          [4, 26, 50, 26, 50, 38, 4, 38],
+          [36, 38, 50, 38, 18, 94, 4, 94],
+          [5, 45, 19, 45, 47, 94, 33, 94],
+          [136, 6, 150, 6, 128, 44.3, 128, 46, 113, 46],
+          [128, 20, 140, 23, 140, 94, 128, 94]
+        ],
+        b: [
+          // 寸、立
+          [44, 26, 96, 26, 96, 38, 44, 38],
+          [72, 6, 84, 6, 84, 94, 72, 94],
+          [60, 82, 72, 82, 72, 94, 60, 94],
+          [150, 26, 210, 26, 210, 38, 150, 38],
+          [155, 45, 167, 45, 176, 76, 164, 76],
+          [193, 45, 205, 45, 196, 76, 184, 76],
+          [148, 82, 212, 82, 212, 94, 148, 94]
+        ]
+      };
+      const YOU = { x: 59, y: 62, r: 8 };
+      const ECHO = { x: 180, y: 11.5, r: 11.5, hole: 6.5 };
+      const letteringWidth = (size) => size * 2.12;
+      function lettering(x, X, Y, size, colA, colB, pieces = true) {
+        x.save();
+        x.translate(X, Y);
+        x.scale(size / 100, size / 100);
+        x.fillStyle = colA;
+        for (const p of STROKES.a) poly(x, p);
+        x.fillStyle = colB;
+        for (const p of STROKES.b) poly(x, p);
+        if (pieces) {
+          x.fillStyle = colA;
+          x.beginPath();
+          x.arc(YOU.x, YOU.y, YOU.r, 0, Math.PI * 2);
+          x.fill();
+          x.strokeStyle = colB;
+          x.lineWidth = ECHO.r - ECHO.hole;
+          x.beginPath();
+          x.arc(ECHO.x, ECHO.y, (ECHO.r + ECHO.hole) / 2, 0, Math.PI * 2);
+          x.stroke();
+        }
+        x.restore();
+      }
+      const T = 18;
+      const DIGITS = [
+        [
+          ["A", 30, 30, 21, 180, 360],
+          ["A", 30, 70, 21, 0, 180],
+          ["L", 9, 29.5, 9, 70.5],
+          ["L", 51, 29.5, 51, 70.5]
+        ],
+        [
+          ["L", 38, 0, 38, 100],
+          ["S", 30, 0, 10, 34.6]
+        ],
+        [
+          ["A", 30, 30, 21, 180, 400],
+          ["L", 47.4, 42, 9.5, 87.2],
+          ["L", 0, 91, 60, 91]
+        ],
+        [
+          ["A", 29, 28.5, 19.5, 190, 450],
+          ["A", 30, 70, 21, 270, 530]
+        ],
+        [
+          ["L", 44, 0, 44, 100],
+          ["L", 0, 72, 60, 72],
+          ["S", 34, 0, 9, 66]
+        ],
+        [
+          ["L", 9, 9, 55, 9],
+          ["L", 18, 0, 18, 52],
+          ["A", 29, 68.5, 22.5, 240, 520]
+        ],
+        [
+          ["A", 30, 70, 21, 0, 360],
+          ["S", 46.2, 0, 11.8, 59.5]
+        ],
+        [
+          ["L", 0, 9, 60, 9],
+          ["S", 50, 17, 24, 100]
+        ],
+        [
+          ["A", 30, 27.5, 18.5, 0, 360],
+          ["A", 30, 70, 21, 0, 360]
+        ],
+        [
+          ["A", 30, 30, 21, 0, 360],
+          ["S", 48.2, 40.5, 13.8, 100]
+        ]
+      ];
+      const STEP = 68;
+      const numeralWidth = (text, h) => (text.length * STEP - 8) * h / 100;
+      function numeral(x, text, X, Y, h, col) {
+        x.save();
+        x.translate(X, Y);
+        x.scale(h / 100, h / 100);
+        x.fillStyle = x.strokeStyle = col;
+        x.lineWidth = T;
+        x.lineCap = "butt";
+        for (const ch of text) {
+          for (const [k, a, b, c, d, e] of DIGITS[+ch]) {
+            if (k === "S") {
+              const w = T * Math.hypot(c - a, d - b) / Math.abs(d - b) / 2;
+              poly(x, [a - w, b, a + w, b, c + w, d, c - w, d]);
+              continue;
+            }
+            x.beginPath();
+            if (k === "L") {
+              x.moveTo(a, b);
+              x.lineTo(c, d);
+            } else x.arc(a, b, c, d * Math.PI / 180, e * Math.PI / 180);
+            x.stroke();
+          }
+          x.translate(STEP, 0);
+        }
+        x.restore();
+      }
+      return { YOU, ECHO, letteringWidth, lettering, numeralWidth, numeral };
+    })();
+    $m["poster.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const Path2D = $m["plat.js"].Path;
+      const { ADD } = $m["plat.js"];
+      const { lettering, numeral, numeralWidth } = $m["letter.js"];
+      const TAU = Math.PI * 2;
+      const ink = (a, b = 0, c = 0) => "rgb(".concat(Math.round(a * 255), ",").concat(Math.round(b * 255), ",").concat(Math.round(c * 255), ")");
+      const PAPER = "#000";
+      function plate(w, h) {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const x = c.getContext("2d");
+        x.fillStyle = PAPER;
+        x.fillRect(0, 0, w, h);
+        x.globalCompositeOperation = ADD;
+        return [c, x];
+      }
+      const FIELDS = {
+        paper: {
+          f: [0, 0, 0],
+          s: [
+            [1, 0, 0],
+            [0, 0.45, 0],
+            [0, 0, 1]
+          ],
+          o: [1, 0.45, 0],
+          key: "paper"
+        },
+        blue: {
+          f: [0, 1, 0],
+          s: [
+            [1, 1, 0],
+            [0, 0.5, 0],
+            [0.4, 1, 0]
+          ],
+          o: [1, 1, 0],
+          no: [0, 0, 0],
+          cast: [0.75, 0, 0],
+          side: [0.92, 0.92, 0, 0.5],
+          line: [0, 0, 0],
+          key: "b"
+        },
+        red: {
+          f: [1, 0, 0],
+          s: [
+            [1, 1, 0],
+            [0.5, 0, 0],
+            [1, 0, 1]
+          ],
+          o: [1, 1, 0],
+          no: [1, 1, 0],
+          cast: [0, 0.72, 0],
+          side: [0.92, 0.92, 0, 0.5],
+          line: [0, 0, 0],
+          key: "a"
+        },
+        dark: {
+          f: [1, 1, 0],
+          hole: [0, 1, 0],
+          // 断着的桥透出来的底色。用深底的话，和旁边的踏板一个样
+          s: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1]
+          ],
+          o: [1, 1, 0],
+          no: [1, 0, 0],
+          cast: [0, 0, 0],
+          side: [0.62, 0.3, 0, 0.8],
+          line: [0, 0, 0],
+          key: "ink"
+        },
+        yellow: {
+          f: [0, 0, 1],
+          s: [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 0.5]
+          ],
+          o: [1, 1, 0],
+          no: [0, 1, 1],
+          cast: [0.25, 0.62, 0],
+          side: [0.95, 0.95, 0, 0.5],
+          line: [1, 1, 1],
+          key: "c"
+        },
+        night: {
+          f: [0, 0, 0],
+          s: [
+            [0.5, 0, 0],
+            [0, 0.5, 0],
+            [0, 0, 0]
+          ],
+          o: [0.5, 0.5, 0],
+          no: [0, 0, 1],
+          key: "paper"
+        }
+      };
+      const disc = (p, a, b, r) => {
+        p.moveTo(a + r, b);
+        p.arc(a, b, r, 0, TAU);
+      };
+      const band = (p, a, b, r, w, s = 0, e = TAU) => {
+        const R = r + w / 2;
+        const q = r - w / 2;
+        p.moveTo(a + R * Math.cos(s), b + R * Math.sin(s));
+        p.arc(a, b, R, s, e);
+        p.lineTo(a + q * Math.cos(e), b + q * Math.sin(e));
+        p.arc(a, b, q, e, s, true);
+        p.closePath();
+      };
+      const poly = (p, ...q) => {
+        q.forEach(([a, b], i) => i ? p.lineTo(a, b) : p.moveTo(a, b));
+        p.closePath();
+      };
+      const moon = (p, a, b, r, c, d, q) => {
+        const D = Math.hypot(c - a, d - b);
+        const t = Math.atan2(d - b, c - a);
+        const u = Math.acos((D * D + r * r - q * q) / (2 * D * r));
+        const v = Math.acos((D * D + q * q - r * r) / (2 * D * q));
+        p.moveTo(a + r * Math.cos(t + u), b + r * Math.sin(t + u));
+        p.arc(a, b, r, t + u, t - u + TAU);
+        p.arc(c, d, q, t + Math.PI + v, t + Math.PI - v, true);
+        p.closePath();
+      };
+      const arch = (p, a, b, r, w, leg) => {
+        const R = r + w / 2;
+        const q = r - w / 2;
+        p.moveTo(a - R, b + leg);
+        p.lineTo(a - R, b);
+        p.arc(a, b, R, W, TAU);
+        p.lineTo(a + R, b + leg);
+        p.lineTo(a + q, b + leg);
+        p.lineTo(a + q, b);
+        p.arc(a, b, q, TAU, W, true);
+        p.lineTo(a - q, b + leg);
+        p.closePath();
+      };
+      const [E, S, W, N] = [0, TAU / 4, TAU / 2, TAU * 3 / 4];
+      const ARCHES = [
+        [34, 5],
+        [50, 7.5],
+        [71, 11],
+        [99, 16]
+      ];
+      const TEMPLATES = {
+        canon: [
+          (n, a, b) => {
+            disc(a, 0, 12, 48);
+            for (let i = 1; i <= n; i++) band(b, 18 * i, 12 - 13 * i, 43.6, 8);
+          },
+          // 追圆：晚几拍就有几圈
+          (n, a, b) => ARCHES.forEach(([r, w]) => {
+            arch(a, 80, 53, r, w, 200);
+            arch(b, 80 - 12 * n, 53, r, w, 200);
+          })
+          // 晚进：同一排拱门，晚几拍错开几格
+        ],
+        inv: [
+          (n, a, b) => {
+            poly(a, [-44, 0], [8, -47], [8, 0]);
+            poly(b, [8, 0], [60, 0], [8, 47]);
+          },
+          // 对折
+          (n, a, b) => {
+            band(a, -14, 0, 20.5, 15, W, TAU);
+            disc2(a, 42, 0, 13, E, W);
+            band(b, 42, 0, 20.5, 15, E, W);
+            disc2(b, -14, 0, 13, W, TAU);
+          }
+          // S 弯
+        ],
+        crab: [
+          (n, a, b) => {
+            for (let i = 0; i < n; i++) {
+              band(a, 12.7, 2, 22 + 14 * i, 3 + 3 * i, S, N);
+              band(b, 15.3, 2, 22 + 14 * i, 3 + 3 * (n - 1 - i), -S, S);
+            }
+          },
+          // 合页：一小节几步就有几道
+          (n, a, b) => {
+            moon(a, 10, 2, 50, 28, -6, 44);
+            band(b, 34, 6, 46, 2);
+          }
+          // 月食
+        ],
+        fugue: [
+          (n, a, b, c) => {
+            disc(a, -8, 20, 33.2);
+            band(b, 12, 0, 52.5, 5);
+            disc(c, 22, -12, 42);
+          },
+          // 三个圆
+          (n, a, b, c) => {
+            a.rect(-7, -23, 32, 130);
+            b.rect(22, 1, 32, 130);
+            c.rect(-36, -47, 32, 160);
+          }
+          // 三次进门
+        ]
+      };
+      const spin = (q, [x, y]) => [[x, y], [-y, x], [-x, -y], [y, -x]][q];
+      const ARROW = [[-62, -36], [4, -36], [4, -50], [50, -20], [4, 10], [4, -4], [-62, -4]];
+      const TICK = [[-52, -46], [-26, -46], [6, 0], [-26, 46], [-52, 46], [-20, 0]];
+      const slide = (pts, dx) => pts.map(([x, y]) => [x + dx, y]);
+      const stairs = (p, n, side) => {
+        const w = 100 / n;
+        const h = 84 / n;
+        const q = [[side * 50, 60]];
+        for (let i = 0; i < n; i++) q.push([side * (50 - i * w), 42 - (i + 1) * h], [side * (50 - (i + 1) * w), 42 - (i + 1) * h]);
+        poly(p, ...q, [-side * 50, 60]);
+      };
+      const wave = (p, x, y, r, w, n, up) => {
+        for (let i = 0; i < n; i++) (i + up) % 2 ? band(p, x + 2 * r * i, y, r, w, W, TAU) : band(p, x + 2 * r * i, y, r, w, E, W);
+      };
+      Object.assign(TEMPLATES, {
+        contra: [
+          (n, a, b) => {
+            poly(a, ...ARROW);
+            poly(b, ...ARROW.map((q) => spin(2, q)));
+          },
+          // 两支箭，对着开
+          (n, a, b) => {
+            disc2(a, -15, 0, 44, W, TAU);
+            disc2(b, 15, 0, 44, E, W);
+          }
+          // 切开的圆，各往一头
+        ],
+        turn: [
+          (n, a, b) => {
+            [0, 1, 2, 3].forEach((q) => {
+              const [x, y] = spin(q, [27, 0]);
+              const s = q * TAU / 4;
+              disc2(q % 2 ? b : a, x, y, 27, s, s + W);
+            });
+          },
+          // 风车：四片叶子，每片都是前一片转了四分之一圈
+          (n, a, b) => {
+            for (let i = 0; i < 3; i++) {
+              band(a, 34, 34, 28 + 17 * i, 9, W, N);
+              band(b, -34, 34, 28 + 17 * i, 9, N, TAU);
+            }
+          }
+          // 两个拐弯
+        ],
+        slow: [
+          (n, a, b) => {
+            for (let i = 0; i < 6; i++) a.rect(-57 + 20 * i, -48, 10, 46);
+            for (let i = 0; i < 3; i++) b.rect(-57 + 40 * i, 2, 20, 46);
+          },
+          // 上面六条，下面三条，一样长
+          (n, a, b) => {
+            for (let i = 0; i < 4; i++) disc(a, -45 + 30 * i, -25, 14);
+            for (let i = 0; i < 2; i++) disc(b, -30 + 60 * i, 20, 29);
+          }
+          // 四个小的，两个大的
+        ],
+        quick: [
+          (n, a, b) => {
+            poly(a, ...slide(TICK, -14));
+            poly(b, ...slide(TICK, 16));
+            poly(b, ...slide(TICK, 46));
+          },
+          // 一个箭头追两个
+          (n, a, b) => {
+            stairs(a, 6, -1);
+            stairs(b, 3, 1);
+          }
+          // 你一级一级，它两级两级
+        ],
+        ground: [
+          (n, a, b) => {
+            disc(a, 0, -22, 34);
+            const r = 62 / n;
+            for (let i = 0; i < n; i++) disc2(b, -62 + r * (2 * i + 1), 44, r, W, TAU);
+            b.rect(-62, 44, 124, 9);
+          },
+          // 上头是你，底下一排拱，几步就几个
+          (n, a, b) => {
+            disc(a, 0, 0, 27);
+            const t = TAU / n;
+            for (let i = 0; i < n; i++) band(b, 0, 0, 45, 15, N + i * t + 0.09, N + (i + 1) * t - 0.09);
+          }
+          // 一圈几段，走完又从头
+        ],
+        rest: [
+          (n, a, b) => {
+            a.rect(-32, -36, 64, 34);
+            b.rect(-64, 2, 128, 10);
+          },
+          // 一个大大的二分休止
+          (n, a, b) => {
+            for (let i = 0; i < 5; i++) if (i !== 2) a.rect(-57 + 25 * i, -46, 14, 60);
+            for (let i = 0; i < 5; i++) if (i !== 2) b.rect(-49 + 25 * i, -14, 14, 60);
+          }
+          // 五拍里空了一拍
+        ],
+        beat: [
+          (n, a, b) => {
+            disc(a, 0, 0, 14.6);
+            band(b, 0, 0, 27, 3);
+            band(b, 0, 0, 37, 3);
+            band(b, 0, 0, 52, 13);
+          },
+          // 弱、弱、强
+          (n, a, b) => {
+            poly(a, [-17, -52], [17, -52], [36, 48], [-36, 48]);
+            poly(b, [-3, 34], [3, 34], [51, -42], [40, -49]);
+            disc(b, 32, -21, 11);
+          }
+          // 节拍器
+        ],
+        glide: [
+          (n, a, b) => {
+            wave(a, -42, -18, 21, 14, 3, 1);
+            wave(b, -42, 18, 21, 14, 3, 1);
+          },
+          // 两道波浪
+          (n, a, b) => {
+            poly(a, [-64, 26], [30, -52], [54, -52], [-40, 26]);
+            poly(b, [-40, 52], [54, -26], [78, -26], [-16, 52]);
+          }
+          // 一路滑上去
+        ],
+        bow: [
+          (n, a, b) => {
+            poly(a, [-54, -36], [-38, -36], [-23, 16], [-8, -36], [8, -36], [-15, 46], [-31, 46]);
+            poly(b, [-2, -30], [58, -30], [58, 46], [44, 46], [44, -6], [12, -6], [12, 46], [-2, 46]);
+          },
+          // 上弓和下弓
+          (n, a, b) => {
+            poly(a, [-62, -23], [60, -48], [60, 2]);
+            poly(b, [62, 23], [-60, -2], [-60, 48]);
+          }
+          // 渐强、渐弱
+        ],
+        segno: [
+          (n, a, b) => {
+            band(a, -29, -20, 24, 10);
+            disc(a, 29, 20, 12);
+            disc(b, -29, -20, 12);
+            band(b, 29, 20, 24, 10);
+          },
+          // 这里就是那里
+          (n, a, b) => {
+            for (const [p, s] of [[a, -1], [b, 1]]) {
+              p.rect(s * 52 - 7, -46, 14, 92);
+              p.rect(s * 36 - 2.5, -46, 5, 92);
+              disc(p, s * 20, -14, 6.8);
+              disc(p, s * 20, 14, 6.8);
+            }
+          }
+          // 反复记号
+        ],
+        double: [
+          (n, a, b) => {
+            band(a, -20, -8, 34, 13);
+            band(b, 20, 8, 34, 13);
+          },
+          // 两个套着的环
+          (n, a, b) => {
+            poly(a, [-58, -46], [-34, -46], [58, 46], [34, 46]);
+            poly(b, [58, -46], [34, -46], [-58, 46], [-34, 46]);
+          }
+          // 你到它那头，它到你那头
+        ]
+      });
+      Object.assign(TEMPLATES, { coda: TEMPLATES.canon, coda2: TEMPLATES.quick, coda3: TEMPLATES.fugue });
+      const TRIO = (ch) => ch === "fugue" || ch === "coda3";
+      function disc2(p, a, b, r, s, e) {
+        p.moveTo(a + r * Math.cos(s), b + r * Math.sin(s));
+        p.arc(a, b, r, s, e);
+        p.closePath();
+      }
+      function art(x, { ch, alt = 0, n = 2, field = "paper", cx, cy, unit, aside = null }) {
+        const F = FIELDS[field];
+        const P = [new Path2D(), new Path2D(), new Path2D()];
+        const three = TRIO(ch);
+        TEMPLATES[ch][alt % 2](n, ...P);
+        x.save();
+        x.globalCompositeOperation = "source-over";
+        x.translate(cx, cy);
+        x.scale(unit, unit);
+        if (aside && TEMPLATES[ch] === TEMPLATES.canon && alt % 2) x.translate(...aside);
+        for (const i of three ? [2, 0, 1] : [0, 1]) {
+          x.fillStyle = ink(...F.s[i]);
+          P[i].on(x).fill();
+        }
+        P[0].on(x).clip();
+        x.fillStyle = ink(...F.o);
+        P[1].on(x).fill();
+        x.restore();
+      }
+      function background(w, h, { field, night, plain = false, number, ...o }) {
+        const [c, x] = plate(w, h);
+        const key = night ? "night" : field;
+        const F = FIELDS[key];
+        x.globalCompositeOperation = "source-over";
+        x.fillStyle = ink(...F.f);
+        x.fillRect(0, 0, w, h);
+        if (!plain) art(x, { ...o, field: key });
+        if (number) numeral(x, number.text, number.x, number.y, number.h, ink(...F.no));
+        return c;
+      }
+      const PICTURE = 88;
+      const CENTRE = [50, 56];
+      const WIDTH = [0.16, 0.09, 0.42];
+      const GOAL = [0.26, 0.37, 0.47];
+      const dirOf = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0]
+      ];
+      function sheet(w, p, bare = false) {
+        var _a, _b, _c, _d, _e;
+        const { C, beats, look, skin } = p;
+        const night = look.night;
+        const V = C.start.length;
+        const [c, x] = plate(w, Math.round(w * 1.4));
+        x.scale(w / 100, w / 100);
+        x.lineCap = "round";
+        x.lineJoin = "round";
+        const INK = [ink(1), ink(0, 1), ink(0, 0, 1)];
+        const K = INK[1];
+        const order = V > 2 ? [2, 0, 1] : [0, 1];
+        const solid = () => {
+          x.globalCompositeOperation = "source-over";
+        };
+        const add = () => {
+          x.globalCompositeOperation = ADD;
+        };
+        art(x, {
+          ch: p.l.ch,
+          alt: p.alt,
+          n: p.delay,
+          field: night ? "night" : "paper",
+          cx: CENTRE[0],
+          cy: CENTRE[1],
+          unit: 1
+        });
+        solid();
+        x.fillStyle = PAPER;
+        x.fillRect(0, PICTURE, 100, 60);
+        const xs = C.cells.map((q) => q.x);
+        const ys = C.cells.map((q) => q.y);
+        const cw = Math.max(...xs) + 1;
+        const ch = Math.max(...ys) + 1;
+        const s = Math.min(64 / cw, 50 / ch, 14);
+        const ox = CENTRE[0] - cw * s / 2;
+        const oy = CENTRE[1] - ch * s / 2;
+        const at = (i) => [ox + (C.cells[i].x + 0.5) * s, oy + (C.cells[i].y + 0.5) * s];
+        for (const q of C.cells) x.fillRect(ox + q.x * s - 0.9, oy + q.y * s - 0.9, s + 1.8, s + 1.8);
+        x.fillStyle = ink(0, night ? 0.2 : 0.1);
+        for (const q of C.cells) x.fillRect(ox + q.x * s + 0.3, oy + q.y * s + 0.3, s - 0.6, s - 0.6);
+        if ((_a = p.log) == null ? void 0 : _a.pause) {
+          const [t, sec] = p.log.pause;
+          const [X, Y] = at(((_c = (_b = beats[t]) == null ? void 0 : _b.before) != null ? _c : beats[0].before).pos[0]);
+          const r = s * Math.min(0.62, 0.2 + 0.09 * Math.log2(sec));
+          x.fillStyle = ink(0.34, night ? 0 : 0.1);
+          x.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const a = i / 40 * TAU;
+            const q = r * (1 + 0.13 * Math.sin(a * 3 + t) + 0.08 * Math.sin(a * 7 + sec));
+            x.lineTo(X + q * Math.cos(a), Y + q * Math.sin(a));
+          }
+          x.fill();
+        }
+        add();
+        for (const e of (_e = (_d = p.log) == null ? void 0 : _d.tried) != null ? _e : []) {
+          const v = Math.floor(e / 1e4);
+          const a = Math.floor(e % 1e4 / 100);
+          const b = e % 100;
+          if (v >= V || a >= C.n || b >= C.n) continue;
+          x.strokeStyle = INK[skin[v]];
+          x.lineWidth = s * 0.028;
+          const o = (v - 0.5) * s * 0.34;
+          x.beginPath();
+          x.moveTo(at(a)[0] + o, at(a)[1] + o);
+          x.lineTo(at(b)[0] + o, at(b)[1] + o);
+          x.stroke();
+        }
+        for (const k of order) {
+          const v = skin.indexOf(k);
+          const wd = WIDTH[k] * s;
+          const r = GOAL[k] * s;
+          x.strokeStyle = x.fillStyle = INK[k];
+          x.lineWidth = wd;
+          x.beginPath();
+          x.moveTo(...at(C.start[v]));
+          for (const b of beats) {
+            const a = b.act[v];
+            for (const i of a.way.slice(1)) x.lineTo(...at(i));
+            if (a.to !== a.way.at(-1)) x.moveTo(...at(a.to));
+          }
+          x.stroke();
+          for (const b of beats) {
+            const a = b.act[v];
+            if (a.d < 0 || !a.bump) continue;
+            const i = a.way.at(-1);
+            const [X, Y] = at(i);
+            const [dx, dy] = dirOf[a.d];
+            const e = i === C.mark[v] ? Math.max(s * 0.36, r + s * 0.07) : s * 0.36;
+            const h = wd / 2 + s * 0.11;
+            x.lineWidth = wd;
+            x.beginPath();
+            x.moveTo(X, Y);
+            x.lineTo(X + dx * (e - wd / 2), Y + dy * (e - wd / 2));
+            x.stroke();
+            x.lineCap = "butt";
+            x.lineWidth = s * 0.08;
+            x.beginPath();
+            x.moveTo(X + dx * e - dy * h, Y + dy * e - dx * h);
+            x.lineTo(X + dx * e + dy * h, Y + dy * e + dx * h);
+            x.stroke();
+            x.lineCap = "round";
+          }
+          piece(x, k, ...at(C.mark[v]), r, INK, s * 0.05);
+        }
+        notation(x, p, INK, K);
+        numeral(x, String(p.no).padStart(2, "0"), 5, 5, p.no > 99 ? 18 : 22, ink(1, 1));
+        solid();
+        if (bare) return c;
+        lettering(x, 5, 122.4, 7.4, INK[0], INK[1]);
+        [ink(1), ink(0, 1), ink(1, 1), ...V > 2 ? [ink(0, 0, 1)] : []].reverse().forEach((q, i) => {
+          x.fillStyle = q;
+          x.fillRect(91.8 - i * 3.2, 126.6, 3.2, 3.2);
+        });
+        return c;
+      }
+      function piece(x, k, X, Y, r, INK, edge) {
+        if (!k) {
+          x.beginPath();
+          x.arc(X, Y, r, 0, TAU);
+          x.fill();
+          return;
+        }
+        const h = r * (k === 1 ? 0.57 : 0.68);
+        x.strokeStyle = INK[k];
+        x.lineWidth = r - h;
+        x.beginPath();
+        x.arc(X, Y, (r + h) / 2, 0, TAU);
+        x.stroke();
+        if (k === 2) {
+          x.strokeStyle = INK[1];
+          x.lineWidth = edge;
+          for (const q of [r, h]) {
+            x.beginPath();
+            x.arc(X, Y, q - edge / 2, 0, TAU);
+            x.stroke();
+          }
+        }
+      }
+      function notation(x, { C, beats, score, skin, rows }, INK, K) {
+        var _a;
+        const T = beats.length;
+        const V = C.start.length;
+        const base = V === 2 ? [96, 113] : [94.5, 104.5, 115];
+        const amp = V === 2 ? 7 : 4.6;
+        const X = (t) => 7 + 86 * (t + 0.5) / T;
+        const scale = Math.min(1, 86 / T / 5.2);
+        const by = new Map(score.notes.map((q) => [q.beat * 9 + q.who, q]));
+        const span = C.start.map((_, v) => {
+          const m = score.notes.filter((q) => q.who === v).map((q) => q.midi);
+          return [Math.min(...m), Math.max(...m)];
+        });
+        const Y = (q) => {
+          const [lo, hi] = span[q.who];
+          return base[rows[q.who]] - amp * ((q.midi - lo) / Math.max(1, hi - lo) - 0.5);
+        };
+        x.globalCompositeOperation = "source-over";
+        x.strokeStyle = K;
+        x.lineWidth = 0.5 * scale;
+        for (const q of score.notes) {
+          if (!q.who || q.src < 0) continue;
+          const from = q.who === 2 && by.get((q.src + ((_a = C.voices[0].delay) != null ? _a : 0)) * 9 + 1) || by.get(q.src * 9);
+          if (!from) continue;
+          x.beginPath();
+          x.moveTo(X(from.beat), Y(from));
+          x.lineTo(X(q.beat), Y(q));
+          x.stroke();
+        }
+        const size = (q) => [1.7, 2.4, 2.9][skin[q.who]] * scale;
+        x.fillStyle = PAPER;
+        for (const q of score.notes) {
+          x.beginPath();
+          x.arc(X(q.beat), Y(q), size(q) + 0.7 * scale, 0, TAU);
+          x.fill();
+        }
+        for (const q of score.notes) {
+          const k = skin[q.who];
+          const r = size(q);
+          const a = X(q.beat);
+          const b = Y(q);
+          x.fillStyle = x.strokeStyle = INK[k];
+          if (q.bump) knock(x, a, b, dirOf[beats[q.beat].act[q.who].d], 1.9 * scale, k === 2 ? INK[1] : INK[k]);
+          else piece(x, k, a, b, r, INK, 0.3 * scale);
+        }
+      }
+      function knock(x, a, b, [dx, dy], z, color) {
+        x.save();
+        x.translate(a, b);
+        x.rotate(Math.atan2(dy, dx));
+        x.fillStyle = color;
+        x.beginPath();
+        x.moveTo(z * 0.45, 0);
+        x.lineTo(-z * 0.75, -z * 0.78);
+        x.lineTo(-z * 0.75, z * 0.78);
+        x.closePath();
+        x.fill();
+        x.fillRect(z * 0.5, -z * 0.85, z * 0.34, z * 1.7);
+        x.restore();
+      }
+      function caption(canvas, p) {
+        const x = canvas.getContext("2d");
+        const k = canvas.width / 100;
+        const F = "sans-serif";
+        const { css } = p.look;
+        const left = 27 * k;
+        x.fillStyle = css.b;
+        x.textBaseline = "alphabetic";
+        x.font = "bold ".concat(5.2 * k, "px ").concat(F);
+        x.fillText(p.l.name, left, 127 * k);
+        x.font = "".concat(2.9 * k, "px ").concat(F);
+        x.fillText(p.text.what, left, 131.9 * k);
+        let at = left;
+        if (p.text.gift) {
+          x.fillText(p.text.gift, at, 136.1 * k);
+          at += x.measureText(p.text.gift).width + 2.6 * k;
+        }
+        if (!p.text.pause) return;
+        x.fillText(p.text.pause, at + 3 * k, 136.1 * k, 92 * k - at);
+        x.fillStyle = css.a;
+        x.globalAlpha = 0.45;
+        x.beginPath();
+        x.arc(at + 1.2 * k, 135.1 * k, 1.2 * k, 0, TAU);
+        x.fill();
+        x.globalAlpha = 1;
+      }
+      const beatAt = (t, T) => (7 + 86 * (t + 0.5) / T) / 100;
+      function coverSheet(w, no, done, three) {
+        const [c, x] = plate(w, Math.round(w * 1.4));
+        const h = no > 9 ? 64 : 102;
+        const d = (1 - done) * 7.5;
+        x.scale(w / 100, w / 100);
+        const X = (100 - numeralWidth(String(no), h)) / 2;
+        const put = (I, a, b) => numeral(x, String(no), X + a * d, (no > 9 ? 30 : 11) + b * d, h, I);
+        put(ink(1), 0.62, -0.5);
+        put(ink(0, 1), -0.62, 0.5);
+        if (three) put(ink(0, 0, 1), -0.9, -0.75);
+        return c;
+      }
+      function blankSheet(w, no, open) {
+        const [c, x] = plate(w, Math.round(w * 1.4));
+        x.scale(w / 100, w / 100);
+        x.strokeStyle = ink(0, 0.62);
+        x.lineWidth = Math.max(0.5, 110 / w);
+        for (const [a, b] of [
+          [4, 4],
+          [96, 4],
+          [4, 136],
+          [96, 136]
+        ]) {
+          const u = a < 50 ? 5 : -5;
+          const v = b < 70 ? 5 : -5;
+          x.beginPath();
+          x.moveTo(a + u, b);
+          x.lineTo(a, b);
+          x.lineTo(a, b + v);
+          x.stroke();
+        }
+        if (open) numeral(x, String(no).padStart(2, "0"), 9, 9, no > 99 ? 25 : 30, ink(0, 1));
+        return c;
+      }
+      return { ink, plate, FIELDS, TRIO, background, sheet, caption, beatAt, coverSheet, blankSheet };
+    })();
+    $m["solve.js"] = (() => {
+      const { readIndex, memory, phase, pressed, travel } = $m["core.js"];
+      function solve(C, S0, { maxDepth = 60, maxStates = 3e6 } = {}) {
+        var _a, _b;
+        const { voices, n } = C;
+        const V = C.start.length;
+        const pack = (p2) => p2.reduce((k, i) => k * n + i, 0);
+        const goal = pack(C.mark);
+        const first = pack(S0.pos);
+        if (first === goal) return { len: 0, path: [], states: 1, ways: 1 };
+        let t = S0.t;
+        let mem = memory(C, t);
+        const pos = [first];
+        const tail = [mem.reduce((k, i) => k * 5 + (S0.ear[i] < 0 ? 4 : S0.ear[i]), 0)];
+        const from = [-1];
+        const move = [-1];
+        const ways = [1];
+        const idle = [0];
+        const seen = /* @__PURE__ */ new Map();
+        let layer = [0];
+        const p = new Array(V);
+        const q = new Array(V);
+        const own = C.start.length === 2;
+        const S = { t, pos: p };
+        while (layer.length && t - S0.t < maxDepth) {
+          const next = [];
+          const hits = [];
+          const fresh = /* @__PURE__ */ new Set();
+          const keep = memory(C, t + 1);
+          const copy = keep.map((i) => mem.indexOf(i));
+          const reads = voices.map((f) => f.kind === "tape" ? -1 : mem.indexOf(readIndex(f, t)));
+          const digit = new Array(mem.length);
+          const size = 5 ** keep.length;
+          const [ph] = phase(C, t + 1);
+          S.t = t;
+          for (const node of layer) {
+            let k = pos[node];
+            for (let v = V - 1; v >= 0; v--) {
+              p[v] = k % n;
+              k = (k - p[v]) / n;
+            }
+            k = tail[node];
+            for (let i = mem.length - 1; i >= 0; i--) {
+              digit[i] = k % 5;
+              k = (k - digit[i]) / 5;
+            }
+            const press = pressed(C, p);
+            let cross = false;
+            const walk = (v, d, stride) => {
+              const way = d < 0 ? 0 : travel(C, p[v], d, stride, S, press);
+              if (!way || way.length < 2) return p[v];
+              const end = way[way.length - 1];
+              if (C.swap[end]) cross = true;
+              return C.segno[end] >= 0 ? C.segno[end] : end;
+            };
+            for (let v = 1; v < V; v++) {
+              const f = voices[v - 1];
+              const d = f.kind === "tape" ? (_a = f.keys[t]) != null ? _a : 4 : reads[v - 1] < 0 ? 4 : digit[reads[v - 1]];
+              q[v] = walk(v, d === 4 ? -1 : f.map[d], (_b = f.stride) != null ? _b : 1);
+            }
+            const crossed = cross;
+            const quiet = C.hush[p[0]];
+            for (let u = 0; u < 4; u++) {
+              cross = crossed;
+              q[0] = walk(0, u, C.stride);
+              let at = q[0];
+              if (own && cross) at = q[1] * n + q[0];
+              else for (let v = 1; v < V; v++) at = at * n + q[v];
+              let h = 0;
+              for (const i of copy) h = h * 5 + (i >= 0 ? digit[i] : quiet ? 4 : u);
+              const id = (ph * n ** V + at) * size + h;
+              const old = seen.get(id);
+              const still = idle[node] + (at === pos[node] ? 1 : 0);
+              if (old !== void 0) {
+                if (!fresh.has(old)) continue;
+                ways[old] += ways[node];
+                if (still < idle[old]) {
+                  idle[old] = still;
+                  from[old] = node;
+                  move[old] = u;
+                }
+                continue;
+              }
+              const me = pos.length;
+              pos.push(at);
+              tail.push(h);
+              from.push(node);
+              move.push(u);
+              ways.push(ways[node]);
+              idle.push(still);
+              seen.set(id, me);
+              fresh.add(me);
+              next.push(me);
+              if (at === goal) hits.push(me);
+            }
+          }
+          t++;
+          mem = keep;
+          layer = next;
+          if (hits.length) {
+            const path = [];
+            const best = hits.reduce((a, b) => idle[b] < idle[a] ? b : a);
+            for (let i = best; from[i] >= 0; i = from[i]) path.push(move[i]);
+            return { len: t - S0.t, path: path.reverse(), states: pos.length, ways: hits.reduce((s, i) => s + ways[i], 0) };
+          }
+          if (pos.length > maxStates) return { len: -1, states: pos.length, over: true };
+        }
+        return { len: -1, states: pos.length, over: layer.length > 0 };
+      }
+      return { solve };
+    })();
+    $m["guide.js"] = (() => {
+      const { initial, step, won, pressed, heard, open, key } = $m["core.js"];
+      const { solve } = $m["solve.js"];
+      function ahead(C, S) {
+        const at = S.pos[1];
+        const d = heard(C.voices[0], S.t, S.ear);
+        if (d < 0) return at;
+        const to = C.next[d][at];
+        return open(C, to, S) ? to : at;
+      }
+      const GUIDED = ["c1", "c2", "c3"];
+      function walk(C, S, from, there, on = []) {
+        const press = pressed(C, S.pos);
+        const came = /* @__PURE__ */ new Map([[from, null]]);
+        for (const i of came.keys())
+          C.next.forEach((f, d) => {
+            const to = f[i];
+            if (to >= 0 && !came.has(to) && open(C, to, { t: S.t, pos: on }, press)) came.set(to, [i, d]);
+          });
+        const way = [];
+        for (let q = came.get([...came.keys()].find(there)); q; q = came.get(q[0])) way.unshift(q);
+        return way;
+      }
+      const route = (C, S) => walk(C, S, ahead(C, S), (i) => i === C.mark[1]);
+      function arrows(id, C, S) {
+        const way = route(C, S).map((q) => [...q, 1]);
+        if (way.length) return way;
+        const mine = (there) => walk(C, S, S.pos[0], there, S.pos).map((q) => [...q, 0]);
+        if (ahead(C, S) === C.mark[1]) return mine((i) => i === C.mark[0]).slice(0, -1);
+        return id === "c3" ? mine((i) => C.pedal[i]) : [];
+      }
+      const KEYS = "↑→↓←";
+      function stray(C, S, before) {
+        if (!before) return "";
+        const did = "你按了 ".concat(KEYS[S.hist.at(-1)]);
+        if (ahead(C, before) === C.mark[1])
+          return ahead(C, S) === C.mark[1] ? "" : "".concat(did, "，回声也会照着走，就离开靶子了。先退一步。");
+        const [want] = route(C, before);
+        if (!want || S.hist.at(-1) === want[1] || route(C, S).length <= route(C, before).length) return "";
+        return "回声要的是 ".concat(KEYS[want[1]], "，").concat(did, "，它也会照着走。先退一步。");
+      }
+      const BOTH = "让你们俩同时站上自己的靶子。";
+      const HOME = "你也回靶子：照方框里的箭头按。";
+      const OWN = {
+        c1: (C, S, me) => me ? "你到了，回声还没到。照方框里的箭头再按一下，送它过去。" : BOTH,
+        c2: (C, S, me) => me ? "你已经在靶子上了，先送回声：照方框里的箭头，一个个按完再回来。" : "照方框里的箭头，一个个按完，再回你自己的靶子。",
+        c3: (C, S, me, was) => {
+          const [p, q] = S.pos;
+          const fetch = arrows("c3", C, S).length ? "先去踩住踏板，桥就通了：照方框里的箭头按。" : "桥断了，你被关在这边了。退几步再来。";
+          if (q === C.start[1]) {
+            if (C.pedal[p]) return "桥通了。踩着别走，照方框里的箭头按，它就从桥上过来。";
+            if (C.pedal[was[0]]) return "你一走，桥就断了。照方框里的箭头按，回去踩着别走。";
+            if (!route(C, S).length) return fetch;
+          }
+          if (C.bridge[q] && ahead(C, S) === C.mark[1] && C.pedal[p])
+            return "它上桥了，桥就不会断。你可以走了：照方框里的箭头按。";
+          if (route(C, S).length) return "照方框里的箭头按，把回声送上靶子。";
+          return ahead(C, S) === C.mark[1] ? "回声下一拍就到靶子了。".concat(HOME) : fetch;
+        }
+      };
+      function guide(id, C, S, before = null) {
+        var _a;
+        const [p, q] = S.pos;
+        const [me, it] = S.pos.map((c, v) => c === C.mark[v]);
+        const next = ahead(C, S);
+        const oops = stray(C, S, before);
+        if (oops) return oops;
+        if (S.t && it && !me) {
+          if (next !== q) return "回声到了，可它下一拍还会照圈里的箭头走开。";
+          return arrows(id, C, S).length ? "回声到了，不会走开。".concat(HOME) : "回声到了，它前面没路，不会走开。就差你。";
+        }
+        if (next !== q && next === C.mark[1]) {
+          if (me) return "回声下一拍就到。你撞一下墙，原地等它。";
+          if (C.next.some((f) => f[p] === C.mark[0])) return "回声下一拍就到靶子了。你往哪走，能和它同时到？";
+        }
+        return OWN[id](C, S, me, (_a = before == null ? void 0 : before.pos) != null ? _a : C.start);
+      }
+      const fits = (l, C, S, left) => left > 2 && !(l.id === "c3" && S.pos[1] !== C.start[1]);
+      const TIPS = {
+        knock: "你撞的墙，就是回声走的路。",
+        both: "你撞的那一下，回声也学了，只是它那边也没路。",
+        late: "桥等大家走完这一拍才变，下一拍就能过。",
+        bump: "撞墙也算一拍，回声照样会学。",
+        wall: "没路的方向也能按：你不动，回声照样走。",
+        stay: "桥上有人就不会断，你也能上。"
+      };
+      const spot = (C, S, bump) => "".concat(key(C, S)).concat(bump ? " 撞" : "");
+      const known = /* @__PURE__ */ new Map();
+      function lines(L, C) {
+        if (known.has(L)) return known.get(L);
+        const m = /* @__PURE__ */ new Map();
+        for (const [list, line] of Object.entries({ ...L.say, ...L.astray }))
+          for (const keys of list.split(" ")) {
+            let S = initial(C);
+            let bump = false;
+            for (const c of keys) {
+              const r = step(C, S, "URDL".indexOf(c));
+              S = r.S;
+              bump = r.act[0].bump;
+            }
+            m.set(spot(C, S, bump), line);
+          }
+        known.set(L, m);
+        return m;
+      }
+      const AGAIN = "again";
+      function lesson(L, C, S, bump) {
+        var _a, _b, _c;
+        const m = lines(L, C);
+        const line = (_a = m.get(spot(C, S, bump))) != null ? _a : L.lost;
+        if (Array.isArray(line)) return line;
+        const left = (q) => won(C, q) ? 0 : solve(C, q).len;
+        const now = left(S);
+        if (now < 0) return [L.stuck, AGAIN];
+        const good = [0, 1, 2, 3].map((u) => ({ u, ...step(C, S, u) })).filter((r) => left(r.S) === now - 1);
+        const best = (_c = (_b = good.find((r) => Array.isArray(m.get(spot(C, r.S, r.act[0].bump))))) != null ? _b : good.find((r) => !r.act[0].bump)) != null ? _c : good[0];
+        return [line, best.u];
+      }
+      return { GUIDED, route, arrows, stray, guide, fits, TIPS, AGAIN, lesson };
+    })();
+    $m["looks.js"] = (() => {
+      const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
+      const over = (a, b) => "#" + [1, 3, 5].map(
+        (i) => Math.round(parseInt(a.slice(i, i + 2), 16) * parseInt(b.slice(i, i + 2), 16) / 255).toString(16).padStart(2, "0")
+      ).join("");
+      const printed = ({ paper, a, b, c, night: night2 }) => {
+        const on = (q) => night2 ? q : over(q, paper);
+        return { paper, a: on(a), b: on(b), c: on(c), ink: night2 ? c : on(over(a, b)) };
+      };
+      const look = (o) => ({
+        dot: 5.2,
+        ...o,
+        css: printed(o),
+        paper: hex(o.paper),
+        inks: [hex(o.a), hex(o.b), hex(o.c)]
+      });
+      const LOOKS = {
+        canon: look({
+          paper: "#f4f7f9",
+          a: "#ff4655",
+          b: "#1b45d6",
+          c: "#ffd21f",
+          cast: [0, 0.46, 0],
+          castTop: [0, 0.52, 0]
+        }),
+        inv: look({ paper: "#e9e4ff", a: "#ff5b1a", b: "#00666b", c: "#ffd21f", cast: [0, 0.46, 0], castTop: [0, 0.52, 0] }),
+        crab: look({
+          paper: "#14121c",
+          a: "#ff4f78",
+          b: "#12a0b4",
+          c: "#eceef2",
+          night: true,
+          cast: [0, 0, 0],
+          castTop: [0.18, 0.5, 0]
+        }),
+        fugue: look({
+          paper: "#ffffff",
+          a: "#ff2d80",
+          b: "#0c4cf0",
+          c: "#ffe000",
+          three: true,
+          // 三块彩墨都用上
+          cast: [0.1, 0.46, 0],
+          castTop: [0.05, 0.5, 0]
+        })
+      };
+      const day = (paper, a, b, c = "#ffd21f") => look({ paper, a, b, c, cast: [0, 0.46, 0], castTop: [0, 0.52, 0] });
+      const night = (paper, a, b, c) => look({ paper, a, b, c, night: true, cast: [0, 0, 0], castTop: [0.18, 0.5, 0] });
+      Object.assign(LOOKS, {
+        contra: day("#dff3e6", "#d9480f", "#23308c"),
+        turn: day("#fff1cf", "#ee4a12", "#4a2aa8"),
+        slow: day("#dfeaf2", "#e64a2e", "#1c4378"),
+        quick: day("#ffe1e8", "#ef2a2f", "#0a4fa3"),
+        ground: night("#11211d", "#ff7a45", "#2aa893", "#f1ede2"),
+        rest: day("#eae8e1", "#e8481f", "#2f4680"),
+        beat: day("#fde6c8", "#d1005a", "#00627a"),
+        glide: day("#d9f3f7", "#ef3a7d", "#37309f"),
+        bow: day("#f4ead6", "#d63c12", "#1f4a80"),
+        segno: night("#1b1230", "#ff6b92", "#4f9dff", "#efeaff"),
+        double: day("#ffe04a", "#df0f4c", "#0b3bc4", "#ffffff")
+      });
+      LOOKS.coda = LOOKS.canon;
+      LOOKS.coda2 = LOOKS.quick;
+      LOOKS.coda3 = { ...LOOKS.canon, three: true };
+      return { LOOKS };
+    })();
+    $m["store.js"] = (() => {
+      const localStorage = $m["plat.js"].disk;
+      const KEY = "duiwei.v1";
+      const fresh = () => ({
+        v: 1,
+        era: 0,
+        // 清空过几次
+        solved: {},
+        seen: {},
+        last: null,
+        now: null,
+        opts: { music: 0.8, fx: 0.8, arrows: true, clear: false, move: "auto", all: false, buzz: true }
+        // move：动画 auto 跟着系统，less 少点，full 全放
+      });
+      const pack = (path) => path.map((u) => "URDL"[u]).join("");
+      const unpack = (s) => [...s].map((c) => "URDL".indexOf(c)).filter((u) => u >= 0);
+      const plain = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+      const text = (x) => typeof x === "string" ? x : null;
+      function mend(d) {
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+        const f = fresh();
+        f.era = Number.isInteger(d.era) ? d.era : 0;
+        for (const [id, r] of Object.entries(plain(d.solved))) {
+          const p = text(r == null ? void 0 : r.p);
+          if (!p || unpack(p).length !== p.length) continue;
+          const tape = (_a = r.l) == null ? void 0 : _a.tape;
+          const think = (_c = (_b = r.l) == null ? void 0 : _b.pause) != null ? _c : null;
+          const whole = Array.isArray((_d = r.l) == null ? void 0 : _d.tried) && r.l.tried.every((e) => Number.isInteger(e) && e >= 0) && (!think || Array.isArray(think) && think.length === 2 && think.every((q) => Number.isInteger(q) && q >= 0)) && (!tape || Array.isArray(tape) && tape.every((u) => [0, 1, 2, 3].includes(u)));
+          f.solved[id] = { n: p.length, p, a: (_e = text(r.a)) != null ? _e : p, l: whole ? r.l : null };
+        }
+        for (const k in f.opts)
+          if (typeof ((_f = d.opts) == null ? void 0 : _f[k]) === typeof f.opts[k] && d.opts[k] >= 0 && d.opts[k] <= 1) f.opts[k] = d.opts[k];
+        if (["less", "full"].includes((_g = d.opts) == null ? void 0 : _g.move)) f.opts.move = d.opts.move;
+        else if (((_h = d.opts) == null ? void 0 : _h.calm) === true) f.opts.move = "less";
+        f.seen = plain(d.seen);
+        f.last = text(d.last);
+        if (text((_i = d.now) == null ? void 0 : _i.id) && text((_j = d.now) == null ? void 0 : _j.p)) f.now = { id: d.now.id, p: d.now.p };
+        return f;
+      }
+      const read = () => {
+        const d = JSON.parse(localStorage.getItem(KEY));
+        return (d == null ? void 0 : d.v) === 1 ? mend(d) : null;
+      };
+      function merge() {
+        var _a;
+        let d = null;
+        try {
+          d = read();
+        } catch (e) {
+        }
+        if (!d || d.era < store.data.era) return;
+        if (d.era > store.data.era) {
+          store.data = d;
+          return;
+        }
+        for (const [id, r] of Object.entries(d.solved)) if (!(((_a = store.data.solved[id]) == null ? void 0 : _a.n) <= r.n)) store.data.solved[id] = r;
+        store.data.seen = { ...d.seen, ...store.data.seen };
+        if (!ok) return;
+        const was = JSON.stringify(store.data.opts);
+        store.data.opts = d.opts;
+        if (JSON.stringify(d.opts) !== was) store.heed();
+      }
+      let ok = true;
+      const store = {
+        data: fresh(),
+        get persistent() {
+          return ok;
+        },
+        heed() {
+        },
+        // 另一页改了设置，这一页跟着变：音量、画面。app.js 来填
+        load() {
+          var _a;
+          try {
+            store.data = (_a = read()) != null ? _a : store.data;
+          } catch (e) {
+            ok = e instanceof SyntaxError;
+          }
+          return store.data;
+        },
+        save(over = false) {
+          if (!over) merge();
+          try {
+            localStorage.setItem(KEY, JSON.stringify(store.data));
+            ok = true;
+          } catch (e) {
+            ok = false;
+          }
+        },
+        // 改一项设置。先跟上另一页改过的，再写自己这一项
+        set(k, v) {
+          merge();
+          store.data.opts[k] = v;
+          store.save(true);
+        },
+        // 留两条解：p = 最短的一条（步数相同留最新的），a = 第一次解出来的那条，终曲要用。l = p 那一局的痕迹，印在海报上
+        solve(id, path, log = null) {
+          var _a;
+          merge();
+          const old = store.data.solved[id];
+          const p = pack(path);
+          store.data.solved[id] = old && old.n < p.length ? old : { n: p.length, p, a: (_a = old == null ? void 0 : old.a) != null ? _a : p, l: log };
+          store.data.now = null;
+          store.save();
+        },
+        // 走到一半也存着，关掉网页再回来还在原地
+        keep(id, path) {
+          store.data.now = path.length ? { id, p: pack(path) } : null;
+          store.save();
+        },
+        half: (id) => {
+          var _a;
+          return ((_a = store.data.now) == null ? void 0 : _a.id) === id ? unpack(store.data.now.p) : [];
+        },
+        log: (id) => {
+          var _a, _b;
+          return (_b = (_a = store.data.solved[id]) == null ? void 0 : _a.l) != null ? _b : null;
+        },
+        path: (id) => store.data.solved[id] ? unpack(store.data.solved[id].p) : null,
+        firstPath: (id) => {
+          var _a;
+          return store.data.solved[id] ? unpack((_a = store.data.solved[id].a) != null ? _a : store.data.solved[id].p) : null;
+        },
+        reset() {
+          merge();
+          const { opts, era } = store.data;
+          store.data = { ...fresh(), opts, era: era + 1 };
+          store.save(true);
+        }
+      };
+      return { store };
+    })();
+    $m["hand.js"] = (() => {
+      const { fire, listenTouch, now } = $m["plat.js"];
+      const { document, press, gliding } = $m["dom.js"];
+      const { hit } = $m["box.js"];
+      const SLOP = 12;
+      const SWIPE = 24;
+      const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+      const on = /* @__PURE__ */ new Map();
+      const deaf = { now: false };
+      const climb = (n, f) => {
+        for (let q = n; q; q = q.up) if (f(q)) return q;
+        return null;
+      };
+      const button = (n) => climb(n, (q) => q.tag === "button" || q.tag === "label" || q.tag === "input" || !!q.onclick);
+      const long = (n) => climb(n, (q) => {
+        var _a;
+        return ((_a = q.s) == null ? void 0 : _a.sc) && q.full > q.h + 0.5;
+      });
+      const sink = (q, down2) => {
+        if (!q.b || q.b.down === down2) return;
+        q.b.down = down2;
+        q.b.stain();
+      };
+      const turn = (n, y) => {
+        const to = clamp(y, 0, Math.max(0, n.full - n.h));
+        if (to === n.sc) return false;
+        n.sc = to;
+        n.emit("scroll");
+        return true;
+      };
+      function pull(n, x) {
+        var _a;
+        const { left, width } = n.getBoundingClientRect();
+        const [lo, hi, step] = ["min", "max", "step"].map((k) => +n.attr[k]);
+        const v = clamp(lo + (x - left - 10) / (width - 20) * (hi - lo), lo, hi);
+        const to = String(+(Math.round(v / step) * step).toFixed(2));
+        if (to === String(n.value)) return;
+        n.value = to;
+        (_a = n.oninput) == null ? void 0 : _a.call(n, { target: n });
+      }
+      const board = (type, t) => fire("board " + type, { pointerId: t.id, pointerType: "touch", clientX: t.x, clientY: t.y, button: 0 });
+      function down(t) {
+        var _a, _b, _c;
+        if (deaf.now) return;
+        fire("pointerdown", { pointerType: "touch" });
+        const n = hit(t.x, t.y);
+        if (!n || n.id === "board") return void board("pointerdown", t);
+        if (n.poke) return void n.poke(t.x, t.y);
+        const q = { n, b: button(n), host: long(n), x: t.x, y: t.y, far: false, stop: false, past: [] };
+        on.set(t.id, q);
+        if (q.host && gliding.has(q.host)) {
+          q.stop = Math.abs((_b = (_a = q.host.slide) == null ? void 0 : _a.v) != null ? _b : 1) > 0.05;
+          q.host.slide = null;
+          gliding.delete(q.host);
+        }
+        if (((_c = q.b) == null ? void 0 : _c.tag) === "input" && q.b.type === "range") {
+          q.slider = q.b;
+          pull(q.slider, t.x);
+        } else if (!q.stop) sink(q, true);
+      }
+      function move(t) {
+        const q = on.get(t.id);
+        if (!q) return void (deaf.now || board("pointermove", t));
+        if (q.slider) return void pull(q.slider, t.x);
+        const far = Math.hypot(t.x - q.x, t.y - q.y);
+        if (!q.far && far > SLOP) {
+          q.far = true;
+          sink(q, false);
+          if (q.host) q.from = { y: t.y, sc: q.host.sc };
+        }
+        if (!q.far) return;
+        if (q.host) {
+          turn(q.host, q.from.sc + q.from.y - t.y);
+          q.past.push([t.at, t.y]);
+        } else if (far > SWIPE && !document.getElementById("board").still && !document.getElementById("play").hidden) {
+          on.delete(t.id);
+          board("pointerdown", { id: t.id, x: q.x, y: q.y });
+          board("pointermove", t);
+        }
+      }
+      function pace(past, real) {
+        const [t1, y1] = past[past.length - 1];
+        const since = t1 - 100;
+        const i = past.findIndex(([at]) => at >= since);
+        const [tb, yb] = past[i];
+        const near = (yb - y1) / Math.max(16, t1 - tb);
+        if (!i) return near;
+        const [ta, ya] = past[i - 1];
+        const even = (ya + (yb - ya) * (since - ta) / (tb - ta) - y1) / 100;
+        return real && Math.abs(near) > Math.abs(even) ? near : even;
+      }
+      function up(t, lost) {
+        const q = on.get(t.id);
+        if (!q) deaf.now || board(lost ? "pointercancel" : "pointerup", t);
+        else {
+          on.delete(t.id);
+          sink(q, false);
+          if (q.far && q.host && !lost) {
+            const v = clamp(pace([...q.past, [t.at, t.y]], t.real), -4, 4);
+            if (Math.abs(v) > 0.1) {
+              q.host.slide = { v, at: now() };
+              gliding.add(q.host);
+            }
+          }
+          const there = hit(q.x, q.y);
+          if (!lost && !q.far && !q.slider && !q.stop && (q.b ? button(there) === q.b : there === q.n)) press(q.n, 1);
+        }
+        fire("pointerup", { pointerType: "touch" });
+      }
+      function letAllGo() {
+        for (const q of on.values()) sink(q, false);
+        on.clear();
+      }
+      function coast() {
+        const t = now();
+        for (const n of gliding) {
+          const q = n.slide;
+          if (!q) {
+            gliding.delete(n);
+            continue;
+          }
+          if (q.ms) {
+            const k = Math.min(1, (t - q.at) / q.ms);
+            turn(n, q.from + (q.to - q.from) * (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2));
+            if (k >= 1) n.slide = null, gliding.delete(n);
+            continue;
+          }
+          const dt = Math.min(64, t - q.at);
+          if (dt < 1) continue;
+          q.at = t;
+          const go = q.v * dt;
+          q.v *= Math.exp(-dt / 325);
+          if (!turn(n, n.sc + go) || Math.abs(q.v) < 0.02) n.slide = null, gliding.delete(n);
+        }
+      }
+      const listen = (guard) => listenTouch({ down: guard(down), move: guard(move), up: guard(up) });
+      return { deaf, letAllGo, coast, listen };
+    })();
+    $m["leaf.js"] = /* @__PURE__ */ (() => {
+      const TREE = [["div", { "id": "board", "role": "application", "tabindex": "0", "aria-label": "棋盘" }], ["main", { "id": "play", "class": "screen", "hidden": "" }, ["div", { "class": "tags", "id": "tags", "aria-hidden": "true" }], ["header", { "class": "slug", "id": "slug" }, ["h1", { "class": "nm" }, ["span", { "class": "sr", "id": "p-no" }], ["span", { "id": "p-name" }]], ["p", { "class": "rule", "id": "p-rule" }], ["p", { "class": "rule", "id": "p-sign" }]], ["p", { "class": "note", "id": "p-note", "role": "status" }], ["button", { "id": "b-dead", "class": "dead", "type": "button", "hidden": "" }], ["aside", { "class": "hint", "id": "hint", "hidden": "", "aria-live": "polite" }, ["p", { "id": "hint-text" }], ["div", { "class": "row", "id": "hint-row" }]]], ["div", { "class": "band", "id": "band", "hidden": "" }, ["canvas", { "id": "strip", "aria-hidden": "true" }], ["div", { "class": "lesson", "id": "lesson", "hidden": "" }, ["p", { "id": "x-text", "role": "status" }], ["p", { "id": "x-do" }], ["button", { "id": "x-next", "type": "button", "class": "big", "hidden": "" }]], ["div", { "class": "desk", "id": "desk" }, ["p", { "class": "count", "id": "p-count" }], ["nav", { "class": "tools", "aria-label": "操作" }, ["button", { "id": "b-undo", "type": "button" }, ["span", {}, "退一步"]], ["button", { "id": "b-restart", "type": "button" }, ["span", {}, "从头来"]], ["button", { "id": "b-hint", "type": "button" }, ["span", {}, "提示"]], ["button", { "id": "b-skip", "type": "button" }, "跳过练习"], ["button", { "id": "b-menu", "type": "button" }, ["span", {}, "菜单"]]]], ["button", { "id": "b-next", "type": "button", "class": "big", "hidden": "" }], ["button", { "id": "s-stop", "type": "button", "class": "big", "hidden": "" }, "回海报墙"]], ["section", { "id": "title", "class": "screen", "hidden": "", "aria-label": "标题" }, ["h1", { "class": "sr" }, "对位"], ["div", { "class": "tags", "id": "t-who", "aria-hidden": "true", "hidden": "" }, ["span", { "class": "who", "hidden": "" }, "你"], ["span", { "class": "who", "hidden": "" }, "回声"]], ["div", { "class": "under" }, ["p", { "class": "tag" }, "一个人的二重奏"], ["p", { "class": "lead", "id": "t-lead" }, ["span", {}, ["u", {}, "你"], "走一步，", ["u", { "class": "it" }, "回声"], "慢一拍，也走一步。"], ["span", {}, "想办法让你们俩同时站上自己的靶子。"]], ["div", { "class": "row" }, ["button", { "id": "t-go", "type": "button", "class": "big" }], ["button", { "id": "t-help", "type": "button" }, "怎么玩"], ["button", { "id": "t-wall", "type": "button" }, "海报墙"], ["button", { "id": "t-set", "type": "button" }, "设置"]]], ["p", { "class": "foot" }, ["span", { "id": "t-foot" }], ["span", { "id": "t-still", "hidden": "" }, "系统关了动画，这里也少放。", ["button", { "id": "t-lively", "type": "button" }, "全放出来"]]]], ["section", { "id": "card", "class": "screen", "hidden": "", "aria-live": "polite" }, ["div", { "class": "words" }, ["p", { "id": "c-name" }], ["p", { "id": "c-line" }], ["p", { "id": "c-tile", "aria-hidden": "true" }]], ["p", { "class": "foot", "id": "c-foot" }]], ["section", { "id": "win", "class": "screen", "hidden": "", "aria-label": "过关" }, ["div", { "class": "sheet" }, ["div", { "id": "w-sheet" }], ["i", { "id": "w-head", "hidden": "" }]], ["div", { "class": "side" }, ["h2", { "id": "w-name" }], ["p", { "id": "w-stat" }], ["div", { "class": "col" }, ["button", { "id": "w-next", "type": "button", "class": "big" }, "下一关"], ["button", { "id": "w-extra", "type": "button", "hidden": "" }], ["button", { "id": "w-wall", "type": "button", "hidden": "" }, "回海报墙"], ["button", { "id": "w-play", "type": "button" }, "再听一遍"], ["button", { "id": "w-save", "type": "button" }, "存成图片"], ["button", { "id": "w-wav", "type": "button", "hidden": "" }, "存成音频"], ["button", { "id": "w-again", "type": "button" }, "重玩这关"]]]], ["section", { "id": "suite", "class": "screen", "hidden": "", "aria-label": "整首曲子" }, ["div", { "class": "hang", "id": "s-hang" }], ["div", { "class": "coda", "id": "s-coda", "hidden": "" }, ["p", { "id": "s-text" }], ["div", { "class": "row" }, ["button", { "id": "s-next", "type": "button", "class": "big", "hidden": "" }], ["button", { "id": "s-title", "type": "button" }, "回标题"], ["button", { "id": "s-again", "type": "button" }, "再听一遍"], ["button", { "id": "s-save", "type": "button" }, "存成图片"], ["button", { "id": "s-wav", "type": "button", "hidden": "" }, "存成音频"]]]], ["section", { "id": "wall", "class": "screen", "hidden": "", "aria-label": "海报墙" }, ["header", {}, ["h2", {}, "海报墙"], ["p", { "id": "l-sum" }], ["button", { "id": "l-back", "type": "button" }, "返回"], ["nav", { "id": "l-vols", "aria-label": "跳到哪一卷" }], ["p", { "id": "l-key" }, "有", ["i", { "class": "best" }], "的，走到最短了"]], ["div", { "id": "l-grid" }]], ["div", { "id": "menu", "class": "modal", "hidden": "", "role": "dialog", "aria-modal": "true", "aria-label": "设置" }, ["form", {}, ["h2", { "id": "m-head" }, "设置"], ["p", { "id": "m-lost", "hidden": "" }, "这个浏览器不让网页存东西，关掉以后进度就没了。"], ["label", {}, "音乐", ["input", { "type": "range", "id": "o-music", "min": "0", "max": "1", "step": ".05" }]], ["label", {}, "音效", ["input", { "type": "range", "id": "o-fx", "min": "0", "max": "1", "step": ".05" }]], ["label", { "class": "chk" }, ["input", { "type": "checkbox", "id": "o-arrows" }], "在棋盘上标出回声的下一步"], ["label", { "class": "chk" }, ["input", { "type": "checkbox", "id": "o-clear" }], "看清楚点：颜色对齐，去掉网点和底图"], ["label", { "class": "chk" }, ["input", { "type": "checkbox", "id": "o-calm" }], "少点动画"], ["label", { "class": "chk", "id": "m-buzz", "hidden": "" }, ["input", { "type": "checkbox", "id": "o-buzz" }], "每走一步，手机轻轻振一下"], ["label", { "class": "chk" }, ["input", { "type": "checkbox", "id": "o-all" }], "打开全部关卡"], ["div", { "class": "row" }, ["button", { "type": "button", "id": "m-close", "class": "big" }, "继续"], ["button", { "type": "button", "id": "m-help" }, "怎么玩"], ["button", { "type": "button", "id": "m-wall" }, "海报墙"], ["button", { "type": "button", "id": "m-title" }, "回标题"], ["claude-share", { "hidden": "" }, ["button", { "type": "button", "id": "m-share" }, "分享"]]], ["button", { "type": "button", "id": "m-reset" }, "清空存档"]]], ["div", { "id": "help", "class": "modal", "hidden": "", "role": "dialog", "aria-modal": "true", "aria-label": "怎么玩" }, ["div", { "class": "book" }, ["h2", {}, "怎么玩"], ["div", { "class": "show", "aria-hidden": "true" }, ["div", { "id": "h-board" }], ["div", { "id": "h-keys", "class": "both" }]], ["div", { "class": "text" }, ["p", { "id": "h-now", "hidden": "" }], ["ul", { "id": "h-here", "hidden": "" }], ["ol", { "id": "h-rules" }, ["li", {}, ["b", { "id": "h-you" }, "实心的是你。"], ["span", { "data-by": "touch", "hidden": "" }, "手指每滑一下算一拍，走一步。不滑，谁都不动。"]], ["li", {}, ["b", { "id": "h-its" }, "圆环是你的回声。"], ["span", { "id": "h-ear" }, ["span", { "data-by": "touch", "hidden": "" }, "你往哪滑，它慢一拍也往哪走（后面几章会变花样）。"], "圈里的箭头是它的下一步，前面立着一段墙，它就走不动。"], ["span", { "id": "h-tape", "hidden": "" }]], ["li", {}, ["b", {}, "没路的方向也能", ["span", { "data-by": "touch", "hidden": "" }, "滑"], "。"], "你撞着墙不动，可这一下它照样学。你撞的墙，常常就是它走的路。"], ["li", {}, ["b", {}, "你们俩同时站上靶子，就过关。"], "只到一个不算。谁也不挡谁，两个人能站在同一格。"]], ["div", { "id": "h-more", "hidden": "" }, ["h3", {}, "遇到过的"], ["ul", { "id": "h-known" }]], ["p", { "class": "keys", "data-by": "touch", "hidden": "" }, "往哪滑，就往哪走一步。两根手指点一下，退一步。"], ["p", { "class": "keys" }, "不限时间，不限步数，随便试。"]], ["div", { "class": "row" }, ["i", { "class": "cue", "aria-hidden": "true" }, "往下还有"], ["button", { "type": "button", "id": "h-ok", "class": "big" }, "知道了"], ["button", { "type": "button", "id": "h-try" }, "从头教我一遍"]]]], ["p", { "id": "toast", "role": "status", "hidden": "" }], ["div", { "id": "live", "class": "sr", "aria-live": "polite" }]];
+      return { TREE };
+    })();
+    $m["host.js"] = (() => {
+      const { P, makeCanvas, now, finger: board, buzz, hear, trouble } = $m["plat.js"];
+      const { document, plant, leaf } = $m["dom.js"];
+      const { room, compose, inked } = $m["glass.js"];
+      const { coast } = $m["hand.js"];
+      const { TREE } = $m["leaf.js"];
+      document.body.append(...TREE.map(plant));
+      const $ = (id) => document.getElementById(id);
+      const want = () => null;
+      const finger = true;
+      const calm = () => false;
+      const cv = room;
+      const pad = board;
+      const tape = makeCanvas();
+      $("strip").pic = tape;
+      const hoard = 12e6;
+      const size = () => [P.W, P.H];
+      const ratio = () => P.dpr;
+      const sharp = () => P.dpr;
+      const rim = P;
+      const steady = true;
+      const present = compose;
+      let broken = 0;
+      const spent = { js: 0, frames: 0 };
+      const tail = [];
+      function loop(f) {
+        const turn = () => {
+          requestAnimationFrame(turn);
+          try {
+            const t = now();
+            coast();
+            f(t);
+            for (const g of tail) g();
+            spent.js += now() - t;
+            spent.frames++;
+            broken = 0;
+          } catch (e) {
+            if (++broken < 3) trouble("画面", e);
+          }
+        };
+        requestAnimationFrame(turn);
+      }
+      const grab = () => {
+      };
+      const shakes = true;
+      const feel = buzz;
+      function mount(at, c) {
+        at.pic = c;
+        at.stain();
+        return at;
+      }
+      function roll(box, c, ms) {
+        const n = leaf(c);
+        if (ms) {
+          n.roll = { at: now(), ms };
+          if (!box.kids.length) box.roll = { ...n.roll };
+        }
+        box.append(n);
+        setTimeout(() => {
+          if (n.up !== box) return;
+          for (const k of box.children.slice(0, box.kids.indexOf(n))) k.remove();
+        }, ms + 60);
+      }
+      function engrave(k, turn) {
+        k.glyph = turn;
+        k.stain();
+      }
+      function away(f) {
+        hear("hide", () => (document.hidden = true, f(true)));
+        hear("show", () => (document.hidden = false, f(false)));
+      }
+      const probe = {};
+      const expose = (name, o) => probe[name] = o;
+      return { want, finger, calm, cv, pad, tape, hoard, size, ratio, sharp, rim, steady, present, spent, tail, loop, grab, shakes, feel, mount, roll, engrave, away, probe, expose, inked };
+    })();
+    $m["state.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { LOOKS } = $m["looks.js"];
+      const { store } = $m["store.js"];
+      const { want, finger, calm, feel } = $m["host.js"];
+      const G = {
+        mode: "",
+        // 现在是哪个画面：title card play win wall suite
+        run: 0,
+        // 每换一次纸加一；还在路上的旧动画看到它变了就自己停下
+        busy: false,
+        // 正在换纸或演示，不接受走步
+        demo: false,
+        // 正在演示解法
+        swapAt: -1e9,
+        // 菜单、提示框什么时候原地开关过：同一个位置换了东西
+        shownAt: 0,
+        // 这个画面什么时候摆出来的；旧画面正往外走时是无穷大
+        // 正在玩的这一关
+        L: null,
+        C: null,
+        S: null,
+        stack: [],
+        tune: null,
+        scene: null,
+        skin: [0, 1, 2],
+        rows: [0, 1, 2],
+        won: false,
+        wonAt: 0,
+        fresh: false,
+        dropped: null,
+        chord: null,
+        log: null,
+        pending: [],
+        nextOk: 0,
+        stepAt: -1e9,
+        perform: -1,
+        onBeat: null,
+        release: null,
+        // 画面
+        W: 0,
+        H: 0,
+        dpr: 1,
+        band: 112,
+        field: "blue",
+        look: LOOKS.canon,
+        cam: null,
+        dirty: 2,
+        feed: 0,
+        reveal: [1, 1, 1],
+        paperNext: null,
+        spring: [0, 1, 2].map(() => ({ x: 0, y: 0, vx: 0, vy: 0 })),
+        middle: [0, 0],
+        no: null,
+        art: null,
+        label: "",
+        tell: [],
+        // 谱带后面那两句说明，只在头三关
+        plan: null,
+        // 看过的整段演示，从开局算起的每一步
+        title: null,
+        paintCard: null,
+        mute: false,
+        lively: want("full") !== null,
+        // 网址后面带 ?full：这一次动画全放
+        touch: finger
+        // 用的是手指还是键盘。先猜一个，等人动了手就知道
+      };
+      const go = {};
+      const $ = (id) => document.getElementById(id);
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const opts = () => store.data.opts;
+      const motion = () => G.lively || opts().move === "full" || opts().move === "auto" && !calm();
+      const hushed = () => calm() && !motion() && opts().move === "auto";
+      const thump = (kind) => opts().buzz && feel(kind);
+      const touch = () => G.touch;
+      const hand = (text) => G.touch ? text.replaceAll("按", "滑") : text;
+      const toBoard = () => $("board").focus({ preventScroll: true });
+      const early = (e) => {
+        const t = performance.now() - G.shownAt;
+        if (t < 0 || e.detail > 0 && performance.now() - G.swapAt < 400) return true;
+        return t < 300 && (e.detail > 0 || !motion());
+      };
+      let odd = false;
+      const say = (t) => {
+        odd = !odd;
+        $("live").textContent = odd ? t : t + "​";
+      };
+      let timer = 0;
+      function toast(text, ms = 1800) {
+        const e = $("toast");
+        e.textContent = text;
+        e.classList.toggle("low", G.mode === "wall");
+        e.hidden = false;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          e.hidden = true;
+        }, ms);
+      }
+      function button(text, f, big) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = text;
+        if (big) b.className = "big";
+        b.onclick = (e) => {
+          if (!early(e)) f(e);
+        };
+        return b;
+      }
+      return { G, go, $, clamp, sleep, opts, motion, hushed, thump, touch, hand, toBoard, early, say, toast, button };
+    })();
+    $m["view.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { createPress, camera } = $m["press.js"];
+      const { createStrip } = $m["strip.js"];
+      const { createAudio } = $m["audio.js"];
+      const { FIELDS, background, plate, ink } = $m["poster.js"];
+      const { lettering, numeralWidth } = $m["letter.js"];
+      const { GUIDED } = $m["guide.js"];
+      const { G, $, clamp, sleep, opts, motion, hand } = $m["state.js"];
+      const { cv, tape, inked, size, ratio, sharp, rim, steady, loop, present } = $m["host.js"];
+      const press = createPress(cv);
+      if (!press) {
+        throw Error("这台手机拿不到 WebGL");
+      }
+      const audio = createAudio();
+      const strip = createStrip(tape, inked);
+      const hooks = { layout: [], frame: [] };
+      const perf = { base: 1 / 60, slow: 0, scale: 1, drew: false, fine: steady };
+      const upright = () => true;
+      const put = (k, v) => document.documentElement.style.setProperty(k, v + "px");
+      function bands() {
+        var _a;
+        const talk = G.mode === "play" && ((_a = G.L) == null ? void 0 : _a.for);
+        const lane = Math.round(
+          !talk ? clamp(G.H * 0.15, 84, 132) : upright() ? clamp(G.H * 0.25, 150, 200) : clamp(G.H * 0.2, 112, 156)
+        );
+        G.band = lane + (upright() ? 58 : 0) + rim.foot;
+        put("--band", G.band);
+        put("--lane", lane);
+        strip.size(G.W, lane, ratio());
+      }
+      function numberBox() {
+        const text = (G.label || "").padStart(2, "0");
+        const h = Math.round(clamp(G.W * 0.062, 46, 88) * (text.length > 2 ? 0.8 : 1));
+        G.no = {
+          x: Math.round(clamp(G.W * 0.03, 18, 44)),
+          y: Math.round(Math.max(rim.top, clamp(G.W * 0.026, 16, 36))),
+          h,
+          w: numeralWidth(text, h)
+        };
+        put("--nx", G.no.x);
+        put("--ny", G.no.y);
+        put("--nw", G.no.w);
+      }
+      function layout() {
+        [G.W, G.H] = size();
+        G.dpr = sharp(perf.scale);
+        cv.width = Math.round(G.W * G.dpr);
+        cv.height = Math.round(G.H * G.dpr);
+        numberBox();
+        bands();
+        if (G.scene) frameBoard();
+        if (G.mode) paintBack();
+        for (const f of hooks.layout) f();
+        G.dirty = 2;
+      }
+      function fit(a, walls) {
+        const lens2 = G.scene.fit(G.W, G.H, a);
+        const cam = G.scene.camera(G.W, G.H, lens2);
+        const q = walls.find((q2) => G.scene.under(cam, q2));
+        if (!q) return lens2;
+        const [l, t, r, b] = a;
+        return [
+          [l, t, Math.min(r, q.left), b],
+          [Math.max(l, q.right), t, r, b],
+          [l, t, r, Math.min(b, q.top)],
+          [l, Math.max(t, q.bottom), r, b]
+        ].filter(([l2, t2, r2, b2]) => r2 - l2 > 40 && b2 - t2 > 40).map(
+          (c) => fit(
+            c,
+            walls.filter((w) => w !== q)
+          )
+        ).reduce((m, n) => n.scale > m.scale ? n : m, { ...lens2, scale: 0 });
+      }
+      let lens = null;
+      let aim = 0;
+      function frameBoard(glide = false) {
+        if (!G.scene) return;
+        const low = G.H <= 480 && G.W > G.H;
+        const led = GUIDED.includes(G.L.id);
+        const a = [
+          24,
+          upright() ? G.no.y + 80 : low ? 14 : 48,
+          G.W - 24,
+          G.H - G.band - (low || upright() && G.H <= 560 && !$("hint").hidden ? 14 : led && upright() && G.H <= 620 ? 104 : 58)
+        ];
+        G.middle = [(a[0] + a[2]) / 2, (a[1] + a[3]) / 2];
+        const walls = ["slug", "hint"].map($).filter((e) => e.offsetWidth).map((e) => {
+          const q = e.getBoundingClientRect();
+          const gap2 = e.id === "hint" ? 14 : 6;
+          const left = e.id === "slug" ? G.no.x : q.left;
+          return { left: left - gap2, top: q.top - gap2, right: q.right + gap2, bottom: q.bottom + gap2 };
+        });
+        const foot = G.H - G.band - 4;
+        if (low) walls.push({ left: G.no.x - 6, top: foot - (led ? 112 : 78), right: G.no.x + 206, bottom: foot });
+        let to = fit(a, walls);
+        if (!to.scale) to = fit(a, []);
+        const from = lens;
+        const my = ++aim;
+        const set = (q) => {
+          lens = q;
+          G.cam = G.scene.camera(G.W, G.H, q);
+          G.dirty = 2;
+        };
+        if (!glide || !from || !motion()) set(to);
+        else if (["scale", "ox", "oy"].some((k) => Math.abs(from[k] - to[k]) > 0.1))
+          tween(
+            260,
+            (t) => my === aim && set(Object.fromEntries(Object.keys(to).map((k) => [k, from[k] + (to[k] - from[k]) * t]))),
+            inOut
+          );
+      }
+      const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const light = (h) => rgb(h).map((v) => v <= 10 ? v / 3295 : ((v / 255 + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+      const gap = (a, b) => Math.max(light(a) / light(b), light(b) / light(a));
+      const deep = (h) => "#" + rgb(h).map((v) => (v >> 1).toString(16).padStart(2, "0")).join("");
+      const inkOn = (bg, { ink: ink2, paper }) => gap(paper, bg) > gap(ink2, bg) ? paper : gap(ink2, bg) < 4.6 ? deep(ink2) : ink2;
+      const vary = (k, v) => document.documentElement.style.setProperty(k, v);
+      const ground = ({ css, night }, field) => night ? css.paper : css[FIELDS[field].key];
+      function dress(look, field = G.field) {
+        G.look = look;
+        G.field = field;
+        const { css, night } = look;
+        const back = ground(look, field);
+        vary("--paper", css.paper);
+        vary("--a", css.a);
+        vary("--b", css.b);
+        vary("--ink", css.ink);
+        vary("--blend", night ? "screen" : "multiply");
+        vary("--edge", night ? "color-mix(in srgb, var(--ink) 45%, transparent)" : "transparent");
+        vary("--field", back);
+        vary("--rim", back);
+        vary("--fg", inkOn(back, css));
+        G.dirty = 2;
+      }
+      const fill = (f) => {
+        const [c, x] = plate(64, 64);
+        x.fillStyle = ink(...f);
+        x.fillRect(0, 0, 64, 64);
+        return c;
+      };
+      const DUSK = [0, 0.12, 0];
+      function paintBack() {
+        var _a;
+        const w = cv.width;
+        const h = cv.height;
+        const night = G.look.night;
+        if (G.mode === "title") {
+          const [c, x] = plate(w, h);
+          const p = G.title.place();
+          const d = G.dpr;
+          lettering(x, p.x * d, p.y * d, p.size * d, ink(1, 0), ink(0, 1), false);
+          press.setBackground(c);
+        } else if (G.mode === "card") (_a = G.paintCard) == null ? void 0 : _a.call(G);
+        else if (G.mode === "play") {
+          const d = G.dpr;
+          const n = G.no;
+          const m = Math.ceil(BACK * d);
+          press.setBackground(
+            background(w + 2 * m, h + 2 * m, {
+              ...G.art,
+              field: G.field,
+              night,
+              cx: G.middle[0] * d + m,
+              cy: G.middle[1] * d + m,
+              unit: Math.min(G.W, G.H - G.band) / 100 * d * (upright() ? 0.85 : 1),
+              plain: opts().clear || !!G.L.for,
+              // 练习里只有棋盘，不拿海报上的大圆大环来抢眼
+              aside: G.H <= 480 && G.W > G.H ? [48, 26] : [26, 18],
+              // 弧线从棋盘后面穿过去，会被人当成墙。横拿的手机上棋盘靠右，让得更远
+              number: { text: G.label, x: n.x * d + m, y: n.y * d + m, h: n.h * d }
+            }),
+            m
+          );
+        } else if (G.mode === "suite") press.setBackground(fill(night ? DUSK : [1, 1]));
+        else if (G.mode === "win") press.setBackground(fill(night ? DUSK : FIELDS[G.field].f));
+        else press.setBackground(null);
+      }
+      const tweens = /* @__PURE__ */ new Set();
+      const tween = (ms, f, ease = (t) => t) => new Promise((done) => {
+        if (ms <= 1) {
+          f(1);
+          done();
+          return;
+        }
+        const t0 = performance.now();
+        const w = (now) => {
+          const t = clamp((now - t0) / ms);
+          f(ease(t));
+          G.dirty = 2;
+          if (t >= 1) {
+            tweens.delete(w);
+            done();
+          }
+        };
+        tweens.add(w);
+      });
+      const inOut = (t) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      const SKEW = [
+        [-0.86, 0.5],
+        [0.86, -0.5],
+        [0.35, 0.94]
+      ];
+      const BACK = 8;
+      const BOARD = 1.2;
+      function skewOf(v) {
+        if (opts().clear) return [0, 0];
+        if (G.mode === "title") return G.title.skew(v);
+        if (G.mode !== "play" || !G.S || G.won) return [0, 0];
+        const who = G.skin.indexOf(v);
+        if (who < 0 || who >= G.S.pos.length || G.S.pos[who] === G.C.mark[who]) return [0, 0];
+        return SKEW[v].map((q) => q * BACK);
+      }
+      function springs(dt) {
+        const snap = G.won || G.mode !== "play";
+        const k = snap ? 620 : 240;
+        const c = snap ? 30 : 25;
+        G.spring.forEach((s, v) => {
+          const [tx, ty] = skewOf(v);
+          if (Math.abs(s.x - tx) + Math.abs(s.y - ty) + Math.abs(s.vx) + Math.abs(s.vy) < 0.02) {
+            s.x = tx;
+            s.y = ty;
+            s.vx = s.vy = 0;
+            return;
+          }
+          for (let i = 0; i < 2; i++) {
+            const h = dt / 2;
+            s.vx += ((tx - s.x) * k - s.vx * c) * h;
+            s.vy += ((ty - s.y) * k - s.vy * c) * h;
+            s.x += s.vx * h;
+            s.y += s.vy * h;
+          }
+          G.dirty = 2;
+        });
+      }
+      function cost(now) {
+        const { gl } = press;
+        let t = 0;
+        for (let i = 0; i < 2; i++) {
+          t = performance.now();
+          draw(now);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        }
+        return (performance.now() - t) / 1e3;
+      }
+      const EMPTY = {
+        blocks: new Float32Array(),
+        rings: new Float32Array(),
+        decals: new Float32Array(),
+        overs: new Float32Array()
+      };
+      const flat = camera({ cx: 0, cy: 0, scale: 80, tilt: 0.6, w: 1280, h: 800 });
+      flat.bounds = [-1, -1, 1, 1];
+      flat.ground = [-60, -60, 60, 60];
+      let last = 0;
+      function frame(now) {
+        var _a;
+        const dt = Math.min(0.05, (now - last) / 1e3 || 0.016);
+        last = now;
+        if (document.hidden) return;
+        document.documentElement.classList.toggle("still", !motion());
+        audio.idle(3);
+        for (const t of [...tweens]) t(now);
+        for (const f of hooks.frame) f(now, dt);
+        springs(dt);
+        if (G.mode === "play" && G.scene) {
+          (_a = G.onBeat) == null ? void 0 : _a.call(G, now);
+          if (G.scene.update(now, dt)) G.dirty = 2;
+        }
+        if (!perf.drew) perf.base += (dt - perf.base) * 0.1;
+        else if (!perf.fine && dt > Math.max(0.024, perf.base * 1.4)) {
+          if (++perf.slow > 24) {
+            perf.slow = 0;
+            if (cost(now) < 0.014) perf.fine = true;
+            else if (perf.scale > 0.55) {
+              perf.scale *= 0.8;
+              layout();
+            }
+          }
+        } else perf.slow = Math.max(0, perf.slow - 0.5);
+        perf.drew = G.dirty > 0 && (G.mode !== "wall" || G.feed > 0);
+        if (perf.drew) {
+          G.dirty--;
+          draw(now);
+        }
+        present(press, perf.drew);
+      }
+      function draw(now) {
+        var _a, _b;
+        const { look, dpr, C, scene } = G;
+        const skew = G.spring.flatMap((s) => [s.x, s.y]);
+        const play = G.mode === "play" && scene;
+        const clear = opts().clear;
+        const print = {
+          off: play ? skew.map((q) => q * BOARD / BACK) : skew,
+          dotOff: skew,
+          reveal: G.reveal,
+          feed: G.feed,
+          paperNext: (_a = G.paperNext) != null ? _a : look.paper,
+          grain: clear ? 0 : 1,
+          flat: clear ? 1 : 0,
+          cut: play ? 1 - G.band / G.H : 2
+          // 谱带那一条是白纸，底图到它的上沿为止
+        };
+        if (!play) {
+          press.render({ ...EMPTY, cam: flat, ...G.mode === "title" && G.title.pieces(now), look, dpr, print });
+          return;
+        }
+        if (now - G.stepAt < 170) G.dirty = Math.max(G.dirty, 1);
+        const F = look.night ? {} : FIELDS[G.field];
+        scene.side = F.side;
+        scene.line = F.line;
+        scene.base = (_b = F.hole) != null ? _b : F.f;
+        press.render({
+          ...scene.build(now),
+          bgOff: skew.map((q) => q * (1 - BOARD / BACK)),
+          cast: F.cast,
+          cam: G.cam,
+          look,
+          dpr,
+          print
+        });
+        if (!G.L.for && strip.draw({
+          C,
+          beats: G.stack.map((q) => q.b),
+          look,
+          frac: clamp((now - G.stepAt) / 130),
+          perform: G.perform,
+          skin: G.skin,
+          rows: G.rows,
+          names: C.start.length > 2 ? ["你", "蓝", "黄"] : ["你", "它"],
+          plan: ahead(),
+          tell: G.won || G.plan ? [] : G.tell.map(hand),
+          // 过关了就收掉，免得和「下一关」挤在一起
+          pad: upright() ? 24 : $("desk").offsetWidth + 24
+        }))
+          G.dirty = Math.max(G.dirty, 1);
+      }
+      function ahead() {
+        const { plan, S } = G;
+        return plan && !G.demo && !G.won && S.hist.every((u, i) => u === plan[i]) ? plan.slice(S.hist.length) : [];
+      }
+      const startLoop = () => loop(frame);
+      function show(id) {
+        for (const s of ["play", "title", "card", "win", "wall", "suite"]) $(s).hidden = s !== id;
+        G.mode = id;
+        G.shownAt = performance.now();
+        bands();
+        $("desk").inert = id !== "play";
+        $("board").tabIndex = id === "play" ? 0 : -1;
+        $("hint").hidden = $("b-dead").hidden = true;
+        const b = $("band");
+        b.hidden = id !== "play" && id !== "suite";
+        b.classList.toggle("quiet", id === "suite");
+        b.classList.toggle("lay", id === "suite");
+        $("b-next").hidden = $("s-stop").hidden = true;
+      }
+      function newSheet(_0) {
+        return __async(this, arguments, function* (setup, look = G.look, field = G.field) {
+          var _a;
+          const run = ++G.run;
+          G.busy = true;
+          G.demo = false;
+          G.shownAt = Infinity;
+          G.pending.length = 0;
+          G.onBeat = null;
+          (_a = G.release) == null ? void 0 : _a.call(G);
+          G.release = null;
+          const m = motion();
+          audio.fx("paper", 0.55);
+          G.paperNext = look.paper;
+          const lift = (y) => vary("--feed", "".concat(y, "px"));
+          lift(0);
+          document.body.classList.add("leaving");
+          if (G.mode && m)
+            yield tween(
+              340,
+              (t) => {
+                if (run !== G.run) return;
+                G.feed = t;
+                lift(-t * G.H);
+              },
+              inOut
+            );
+          if (run !== G.run) return false;
+          dress(look, field);
+          document.body.classList.remove("leaving");
+          setup();
+          G.feed = 0;
+          G.dirty = 2;
+          if (!m) {
+            G.reveal = [1, 1, 1];
+            G.busy = false;
+            return true;
+          }
+          G.reveal = [0, 0, 0];
+          vary("--rim", "transparent");
+          const three = look.three || look.night;
+          const order = (look.night ? [2, 1, 0] : [1, 0, 2]).slice(0, three ? 3 : 2);
+          const rolls = order.map(
+            (p, i) => sleep(i * 170).then(() => {
+              if (run !== G.run) return;
+              audio.fx("roller", 0.5, { rate: 1.1 - i * 0.08 });
+              return tween(400, (t) => {
+                if (run === G.run) G.reveal[p] = t;
+              });
+            })
+          );
+          yield rolls.at(-2);
+          if (run !== G.run) return false;
+          G.busy = false;
+          yield rolls.at(-1);
+          if (run !== G.run) return false;
+          vary("--rim", ground(look, field));
+          G.reveal = [1, 1, 1];
+          return true;
+        });
+      }
+      return { press, audio, strip, hooks, upright, numberBox, layout, frameBoard, dress, paintBack, tween, ahead, startLoop, show, newSheet };
+    })();
+    $m["scene.js"] = (() => {
+      const { camera } = $m["press.js"];
+      const { DIRS, open, readIndex } = $m["core.js"];
+      const TILT = 0.6;
+      const TILE_H = 0.34;
+      const GAP = 0.47;
+      const BURST = 640;
+      const TURN = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+      const ease = (t) => 1 - (1 - t) ** 3;
+      const back = (t) => {
+        const c = 1.9;
+        return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+      };
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const mix = (a, b, t) => a + (b - a) * t;
+      const RADII = [
+        [0.225, 0, 0.42, 0.14],
+        [0.335, 0.25, 0.23, 0.035],
+        [0.455, 0.375, 0.13, 0.025]
+      ];
+      function createScene(C, look, skin = [0, 1, 2]) {
+        const V = C.start.length;
+        const night = look.night;
+        const base = night ? 1 : 0;
+        const bridgeT = new Float32Array(C.n);
+        const pedalT = new Float32Array(C.n);
+        const homeT = new Float32Array(V);
+        const actors = C.start.map((p) => ({
+          way: [p],
+          from: p,
+          to: p,
+          d: -1,
+          bump: false,
+          t0: -1e9,
+          dur: 1,
+          leap: 0,
+          hop: 0,
+          all: 1,
+          grow: 1,
+          x: 0,
+          y: 0,
+          z: 0,
+          lift: 0,
+          sx: 1,
+          sz: 1
+        }));
+        const s = {
+          C,
+          state: null,
+          prev: null,
+          t0: -1e9,
+          dur: 1,
+          queue: [],
+          trail: [],
+          // 头三关：接下来要走的路，[从哪一格, 往哪走, 谁走]
+          glow: [0, 0, 0],
+          burst: -1e9,
+          // 过关那一刻：几个靶子上一起荡开墨圈，看得出是同时到的
+          showNext: true,
+          paths: null,
+          ghost: null,
+          // 提示：各个声部该同时站到哪几格
+          fly: [],
+          // 正从你这儿飞往回声的键
+          pace: 260,
+          // 飞多久
+          wall: 420
+          // 撞墙时弹出的那段墙立多久
+        };
+        const cell = (i) => C.cells[i];
+        s.set = (S, act, now, dur = 130, most = dur * 2.1) => {
+          s.prev = act ? s.state : S;
+          s.t0 = act ? now : -1e9;
+          s.state = S;
+          s.fly = C.voices.flatMap(
+            (f, i) => act && S.ear.at(-1) >= 0 && f.delay === 1 && readIndex(f, S.t) === S.t - 1 ? [{ v: i + 1, d: act[0].d, to: f.map[act[0].d], t0: now + 50 }] : []
+          );
+          const plan = act == null ? void 0 : act.map((q, v) => {
+            const leap = q.swap ? 2 : q.to !== q.way.at(-1) ? 1 : 0;
+            return { v, leap, walk: q.d < 0 ? 1 : dur * (1 + 0.55 * Math.max(0, q.way.length - 2)), hop: leap ? dur * 1.3 : 0 };
+          });
+          const meet = (plan == null ? void 0 : plan[0].leap) === 2 ? Math.max(...plan.map((q) => q.walk)) : 0;
+          const long = plan ? Math.max(...plan.map((q) => (meet || q.walk) + q.hop)) : 1;
+          const k = Math.min(1, most / long);
+          s.dur = act ? Math.max(1, long * k) : dur;
+          actors.forEach((a, v) => {
+            if (act) {
+              const q = act[v];
+              const { walk, hop, leap } = plan[v];
+              Object.assign(a, { way: q.way, from: q.from, to: q.to, d: q.d, bump: q.bump, t0: now, leap });
+              Object.assign(a, { dur: Math.max(1, walk * k), mid: (meet || walk) * k, hop: hop * k });
+              a.all = Math.max(a.dur, a.mid + a.hop);
+            } else Object.assign(a, { way: [S.pos[v]], from: S.pos[v], to: S.pos[v], d: -1, bump: false, t0: -1e9, leap: 0 });
+          });
+        };
+        s.back = (S, act, now, dur = 90) => {
+          s.prev = s.state = S;
+          s.t0 = -1e9;
+          s.fly = [];
+          actors.forEach((a, v) => {
+            const q = act[v];
+            Object.assign(a, { way: [q.to, q.from], from: q.to, to: q.from, d: -1, bump: false, t0: now, dur, all: dur });
+            a.leap = q.swap || q.to !== q.way.at(-1) ? 1 : 0;
+            if (a.leap) Object.assign(a, { way: [q.to], mid: 0, hop: dur * 1.4, all: dur * 1.4 });
+          });
+        };
+        s.update = (now, dt) => {
+          const late = now - s.t0 < s.dur * 0.75;
+          const S = late ? s.prev : s.state;
+          let moving = late;
+          const go = (arr, i, d) => {
+            if (Math.abs(d) > 1e-4) {
+              arr[i] += d;
+              moving = true;
+            }
+          };
+          s.seen = S;
+          for (let i = 0; i < C.n; i++) {
+            const on = (C.bridge[i] || C.gate[i]) && open(C, i, S) ? 1 : 0;
+            go(bridgeT, i, clamp(on - bridgeT[i], -dt * 7, dt * 6));
+            go(pedalT, i, clamp((C.pedal[i] && S.pos.includes(i) ? 1 : 0) - pedalT[i], -dt * 9, dt * 14));
+          }
+          for (let v = 0; v < V; v++)
+            go(
+              homeT,
+              v,
+              clamp((s.state.pos[v] === C.mark[v] && now - s.t0 > s.dur * 0.7 ? 1 : 0) - homeT[v], -dt * 8, dt * 9)
+            );
+          const home = s.state.pos.filter((p, v) => p === C.mark[v]).length;
+          s.beat = home && home < V ? now % 1200 / 1200 : 1;
+          if (s.beat < 0.34 || now < s.burst + BURST + 40 || s.fly.some((f) => now < f.t0 + s.pace + 200)) moving = true;
+          const pz = (i) => 0.075 * (C.pedal[i] ? 1 - 0.72 * pedalT[i] : 0);
+          for (const [v, a] of actors.entries()) {
+            if (now - a.t0 < Math.max(a.all + 40, a.bump ? s.wall + 20 : 0)) moving = true;
+            const t = clamp((now - a.t0) / a.dur);
+            const n = a.way.length - 1;
+            const e = n > 1 ? n * (1 - (1 - t) ** 2) : ease(t);
+            const j = clamp(Math.floor(e), 0, Math.max(0, n - 1));
+            const [i0, i1] = [a.way[j], a.way[Math.min(n, j + 1)]];
+            const A = cell(i0);
+            const B = cell(i1);
+            let x = mix(A.x, B.x, e - j);
+            let y = mix(A.y, B.y, e - j);
+            let z = 0;
+            let sq = 0;
+            let grow = 1;
+            if (a.d >= 0 && n === 1) {
+              z = Math.sin(t * Math.PI) * 0.16;
+              sq = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.1 - (t > 0.8 ? Math.sin((t - 0.8) * 5 * Math.PI) * 0.1 : 0);
+            } else if (a.d >= 0 && n > 1) z = C.slide[i0] ? 0 : Math.sin(clamp(e - j) * Math.PI) * 0.14;
+            if (a.bump && a.d >= 0) {
+              const k = Math.sin(t * Math.PI) * 0.17 * (1 - t * 0.3);
+              x += DIRS[a.d][0] * k;
+              y += DIRS[a.d][1] * k;
+              sq = -Math.sin(t * Math.PI) * 0.12;
+            }
+            z += mix(pz(i0), pz(i1), n > 1 ? clamp(e - j) : t);
+            const u = a.leap ? clamp((now - a.t0 - a.mid) / a.hop) : 0;
+            if (u > 0) {
+              const T = cell(a.to);
+              if (a.leap === 1) {
+                const out = u >= 0.45;
+                grow = out ? Math.max(0.02, back((u - 0.45) / 0.55)) : 1 - 0.98 * (u / 0.45);
+                if (out) [x, y, z] = [T.x, T.y, pz(a.to)];
+              } else {
+                const w = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+                x = mix(x, T.x, w);
+                y = mix(y, T.y, w);
+                z = mix(z, pz(a.to), w) + Math.sin(u * Math.PI) * (v ? 0.06 : 0.62);
+              }
+            }
+            a.x = x;
+            a.y = y;
+            a.z = z;
+            a.grow = grow;
+            a.sz = (1 + sq) * grow;
+            a.sx = (1 - sq * 0.5) * grow;
+          }
+          return moving;
+        };
+        const blocks = [];
+        const rings = [];
+        const decals = [];
+        const overs = [];
+        const ink = (a, b, c = 0) => [a, b, night ? 1 : c, 0];
+        const block = (x, y, z, hx, hy, h, r, lit, shade, bevel = 0.03, rot = 0) => blocks.push(x, y, z, rot, hx, hy, h, r, ...lit, ...shade, bevel, 1, 0, 0);
+        const ring = (x, y, z, R, r, h, lit, shade, bevel) => rings.push(x, y, z, 0, R, r, h, 0, ...lit, ...shade, bevel, 1, 0, 0);
+        const decal = (x, y, z, rot, ex, ey, t, r, I, alpha, kind, p1 = 0, p2 = 0) => {
+          var _a;
+          return decals.push(x, y, z, rot, ex, ey, t, r, I[0], I[1], night && I !== line ? 1 : (_a = I[2]) != null ? _a : 0, alpha, kind, p1, p2, 0);
+        };
+        const bare = (x, y, z, e, I) => decals.push(x, y, z, 0, e, e, 0, 0.05, ...I, 1, 2, 0, 0, 0);
+        const over = (x, y, z, rot, ex, ey, t, r, I, alpha, kind, p1 = 0, p2 = 0) => {
+          var _a;
+          return overs.push(x, y, z, rot, ex, ey, t, r, I[0], I[1], (_a = I[2]) != null ? _a : 0, alpha, kind, p1, p2, 0);
+        };
+        const vink = [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1]
+        ];
+        const vlit = [ink(1, 0), ink(0, 1), [0, 0, 1, 0]];
+        const vshade = [
+          [1, 0.62, base, 0.35],
+          [0.55, 1, base, 0.35],
+          [0.55, 0.12, 1, 0.2]
+        ];
+        vlit[0][3] = 0.85;
+        vlit[1][3] = 0.5;
+        vlit[2][3] = 0.3;
+        const DARK = [1, 1, 0];
+        const PAPER = [0, 0, 0];
+        const tint = (k) => vink[k].map((q) => q * (k === 2 ? 1 : 0.42));
+        let line = DARK;
+        const glyph = (i, x, y, z, I, e) => decal(x, y, z, 0, e, e, 0, 0, I, 1, 14, i);
+        const beads = ([p, k], x, y, z, up) => {
+          const n = ((k - s.seen.t) % p + p) % p;
+          const r = up ? 0.058 : 0.085;
+          if (up) decal(x, y, z, 0, 0.39, 0.39, 0.012, 0.05, DARK, 1, 4, 5.2, 0.55);
+          for (let j = 0; j < n; j++) {
+            const X = x + (j - (n - 1) / 2) * (up ? 0.18 : 0.26);
+            const Y = y + (up ? 0.29 : 0);
+            if (up) decal(X, Y, z + 1e-3, 0, r + 0.03, r + 0.03, 0, 0, PAPER, 1, 0);
+            decal(X, Y, z + 2e-3, 0, r, r, 0, 0, up ? DARK : line, 1, 0);
+          }
+        };
+        const chevrons = (d) => (x, y) => decal(x, y, 4e-3, TURN[d], 0.3, 0.33, 0.05, 0, DARK, 1, 17);
+        const SIGNS = {
+          _: (x, y, z = 4e-3, u = 1) => {
+            decal(x, y, z, 0, 0.4 * u, 0.4 * u, 0.014, 0.05, DARK, 1, 3);
+            decal(x, y, z, 0, 0.27 * u, 0.12 * u, 0.02 * u, 0, DARK, 1, 15);
+          },
+          "~": (x, y) => decal(x, y, 4e-3, 0, 0.42, 0.42, 0.024, 0.05, DARK, 1, 16, 0.2, 0.05),
+          "^": chevrons(0),
+          ">": chevrons(1),
+          v: chevrons(2),
+          "<": chevrons(3),
+          "@": (x, y, z = 4e-3, u = 1) => {
+            decal(x, y, z, 0, 0.4 * u, 0.4 * u, 0, 0, DARK, 1, 0);
+            decal(x, y, z + 1e-3, 0, 0.3 * u, 0.3 * u, 0.028 * u, 0.1, PAPER, 1, 18);
+          },
+          x: (x, y) => {
+            for (const [k, d] of [
+              [0, 1],
+              [1, 3]
+            ]) {
+              const Y = y + (k ? 0.2 : -0.2);
+              const [dx] = DIRS[d];
+              decal(x - dx * 0.07, Y, 4e-3, 0, 0.25, 0.045, 0.045, 0, vink[k], 1, 7, 1);
+              decal(x + dx * 0.24, Y, 45e-4, TURN[d], 0.13, 0.13, 0, 0, vink[k], 1, 6);
+            }
+          }
+        };
+        const framed = (i) => "_@".includes(C.cells[i].c) && C.mark.includes(i);
+        s.build = (now) => {
+          var _a, _b;
+          blocks.length = rings.length = decals.length = overs.length = 0;
+          const top = ink(0, 0);
+          const side = (_a = s.side) != null ? _a : [night ? 0.45 : 0.3, 0.78, base, 0.9];
+          const G = -TILE_H;
+          line = (_b = s.line) != null ? _b : [1, 1, 0];
+          C.cells.forEach(({ x, y, c }, i) => {
+            var _a2, _b2;
+            const b = C.bridge[i];
+            const g = C.gate[i];
+            const z = G;
+            if (b || g) {
+              const t = back(clamp(bridgeT[i]));
+              const bi = b < 16 ? Math.log2(b) : Math.log2(b >> 4);
+              const inv = b >= 16;
+              const h = TILE_H * t;
+              if (h <= 0.012) bare(x, y, -0.021, 0.455, (_a2 = s.base) != null ? _a2 : [0, 0, 0]);
+              if (h > 0.012) block(x, y, z, 0.43, 0.43, h, 0.06, top, side);
+              else decal(x, y, -0.02, 0, 0.4, 0.4, 0.018, 0.05, line, 1, 4, 5.2, 0.55);
+              const zt = h > 0.012 ? z + h + 4e-3 : -0.02;
+              if (inv)
+                decal(
+                  x,
+                  y,
+                  zt,
+                  0,
+                  h > 0.012 ? 0.345 : 0.3,
+                  h > 0.012 ? 0.345 : 0.3,
+                  0.018,
+                  0.03,
+                  h > 0.012 ? DARK : line,
+                  1,
+                  3
+                );
+              if (g) beads(g, x, y, zt, h > 0.012);
+              else glyph(bi, x, y, zt, h > 0.012 ? DARK : line, h > 0.012 ? 0.375 : 0.34);
+              return;
+            }
+            block(x, y, z, GAP, GAP, TILE_H, 0.07, top, side);
+            if (!framed(i)) (_b2 = SIGNS[c]) == null ? void 0 : _b2.call(SIGNS, x, y);
+            if (C.pedal[i]) {
+              const h = 0.075 * (1 - 0.72 * pedalT[i]);
+              block(x, y, 0, 0.41, 0.41, h, 0.06, ink(1, 1), [1, 1, base, 0], 0.02);
+              glyph(Math.log2(C.pedal[i]), x, y, h + 4e-3, [0, 0, 0], 0.355);
+            }
+          });
+          const pins = [];
+          const chips = [];
+          C.mark.forEach((m, v) => {
+            var _a2;
+            const { x, y } = cell(m);
+            const k = skin[v];
+            const ped = C.pedal[m];
+            const z = (ped ? 0.075 * (1 - 0.72 * pedalT[m]) : 0) + 8e-3;
+            const h = homeT[v];
+            const g = Math.max(s.glow[v], h);
+            const p = h ? 0 : Math.sin(clamp(s.beat / 0.34) * Math.PI) * 0.05;
+            const sign = framed(m) && SIGNS[C.cells[m].c];
+            const r0 = sign ? 0.375 : ped && k === 1 ? 0.25 : RADII[k][0];
+            const R = r0 + p;
+            const I = vink[k];
+            const size = ped ? Math.min(r0, 0.37) : r0;
+            const lid = (a, w2) => w2 !== v && Math.hypot(a.x - x, a.y - y) < 0.5 && (ped ? h > 0 || RADII[skin[w2]][0] + 0.05 >= size : !h && RADII[skin[w2]][0] >= size);
+            if (actors.some(lid) && !((_a2 = s.ghost) == null ? void 0 : _a2.includes(m))) pins.push([x, y, z, k]);
+            if (ped && k < 2) decal(x, y, z - 2e-3, 0, R + 0.045, R + 0.045, 0, 0, PAPER, 1, 0);
+            if (h > 0) decal(x, y, z - 3e-3, 0, 0.47 * h, 0.47 * h, 0, 0.07, tint(k), ped ? 0 : 1, 2);
+            if (k === 2 && ped) {
+              const Y = [0, 1, 1];
+              decal(x, y, z, 0, 0.37, 0.37, 0, 0, [0, 0, 1], 1, 0);
+              decal(x, y, z + 1e-3, 0, 0.37 + p, 0.37 + p, 0.018 + g * 0.01, 0, Y, 1, 1);
+              decal(x, y, z + 1e-3, 0, 0.285 + p, 0.285 + p, 0.018 + g * 0.01, 0, Y, 1, 1);
+              decal(x, y, z + 1e-3, 0, 0.37, 0.37, 0.015 + g * 0.012, 0, Y, 1, 5);
+              return;
+            }
+            if (k === 2) {
+              const Y = [0, 1, 1];
+              const r = RADII[2][1] + p;
+              if (!h) decal(x, y, z - 3e-3, 0, 0.47, 0.47, 0, 0.07, [0, 0, 1], 1, 2);
+              decal(x, y, z, 0, R, R, 0.016 + g * 0.01, 0, Y, 1, 1);
+              decal(x, y, z, 0, r, r, 0.016 + g * 0.01, 0, Y, 1, 1);
+              decal(x, y, z, 0, 0.455, 0.455, 0.013 + g * 0.012, 0, Y, 1, 5);
+              return;
+            }
+            const cross = () => decal(x, y, z, 0, 0.455, 0.455, 0.015 + g * 0.018, 0, I, 1, 5);
+            if (sign) {
+              cross();
+              decal(x, y, z, 0, R, R, 0, 0, h > 0 ? tint(k) : PAPER, 1, 0);
+              sign(x, y, z, 0.66);
+            }
+            decal(x, y, z, 0, R, R, 0.027 + g * 0.02, 0, I, 1, 1);
+            if (!sign) cross();
+          });
+          const w = (now - s.burst) / BURST;
+          if (w >= 0 && w < 1)
+            C.mark.forEach((m, v) => {
+              const { x, y } = cell(m);
+              for (const lag of [0.24, 0]) {
+                const t = clamp((w - lag) / (1 - lag));
+                const R = 0.42 + 0.95 * ease(t);
+                const thick = 0.085 * (1 - t);
+                if (t <= 0) continue;
+                decal(x, y, 0.09, 0, R + 0.02, R + 0.02, thick + 0.02, 0, PAPER, 1, 1);
+                decal(x, y, 0.091, 0, R, R, thick, 0, vink[skin[v]], 1, 1);
+              }
+            });
+          const late = [];
+          const taken = (x, y) => actors.some((a) => Math.hypot(a.x - x, a.y - y) < 0.5);
+          s.trail.forEach(([i, d, who], n) => {
+            const A = cell(i);
+            const to = C.next[d][i];
+            const { x, y } = cell(to);
+            const [dx, dy] = DIRS[d];
+            const I = vink[skin[who]];
+            const z = 0.012 + (C.pedal[to] ? 0.075 * (1 - 0.72 * pedalT[to]) : 0);
+            for (const k of [0.3, 0.7]) decal(A.x + dx * k, A.y + dy * k, z, 0, 0.04, 0.04, 0, 0, I, 1, 0);
+            if (n) {
+              decal(x, y, z, 0, 0.17, 0.17, 0, 0, PAPER, 1, 0);
+              decal(x, y, z + 1e-3, TURN[d], 0.11, 0.11, 0, 0, I, 1, 6);
+              return;
+            }
+            const key = (X, Y, Z, u) => {
+              decal(X, Y + 0.025 * u, Z, 0, 0.21 * u, 0.235 * u, 0, 0.06 * u, DARK, 1, 2);
+              decal(X, Y, Z + 1e-3, 0, 0.18 * u, 0.18 * u, 0, 0.04 * u, PAPER, 1, 2);
+              decal(X, Y, Z + 2e-3, TURN[d], 0.12 * u, 0.12 * u, 0, 0, DARK, 1, 6);
+            };
+            if (taken(x, y))
+              late.push([() => {
+              }, () => key(x - 0.33, y - 0.33 + 0.7 * Math.sin(TILT), z + 0.7 * Math.cos(TILT), 0.85)]);
+            else key(x, y, z, 1);
+          });
+          if (s.paths)
+            s.paths.forEach((list, v) => {
+              const o = (v - (s.paths.length - 1) / 2) * 0.11;
+              for (const [f, t, t0] of list) {
+                const A = cell(f);
+                const B = cell(t);
+                const k = clamp((now - t0) / 150);
+                over(
+                  (A.x + B.x) / 2 + o,
+                  (A.y + B.y) / 2 + o,
+                  0.012,
+                  Math.atan2(B.y - A.y, B.x - A.x),
+                  0.5,
+                  0.085,
+                  0.085,
+                  0,
+                  vink[skin[v]],
+                  0.9,
+                  7,
+                  k
+                );
+              }
+            });
+          for (const i of new Set(s.ghost)) {
+            const { x, y } = cell(i);
+            const who = skin.filter((_, v) => s.ghost[v] === i);
+            const on = taken(x, y);
+            const side2 = on || C.cells[i].c !== ".";
+            const up = on ? 0.7 : 0;
+            const z = (C.pedal[i] ? 0.075 * (1 - 0.72 * pedalT[i]) : 0) + 0.02 + up * Math.cos(TILT);
+            const y1 = y + up * Math.sin(TILT);
+            const hoop = () => {
+              if (side2) decal(x, y1, z, 0, 0.42, 0.42, 0.04, 0, PAPER, 1, 1);
+              else decal(x, y1, z, 0, 0.44, 0.44, 0, 0, PAPER, 1, 0);
+              decal(x, y1, z + 1e-3, 0, 0.42, 0.42, 0.022, 0, DARK, 1, 13, 12, 0.6);
+            };
+            const names = () => who.forEach((k, j) => {
+              const X = side2 ? x + 0.34 - j * 0.32 : x + (j - (who.length - 1) / 2) * 0.27;
+              const Y = side2 ? y1 - 0.36 : y1;
+              const u = side2 ? 0.62 : who.length > 1 ? 0.72 : 1;
+              if (side2) decal(X, Y, z + 2e-3, 0, 0.185, 0.185, 0, 0, DARK, 1, 0);
+              if (side2) decal(X, Y, z + 3e-3, 0, 0.165, 0.165, 0, 0, PAPER, 1, 0);
+              if (k === 0) decal(X, Y, z + 4e-3, 0, 0.15 * u, 0.15 * u, 0, 0, vink[0], 1, 0);
+              else decal(X, Y, z + 4e-3, 0, 0.2 * u, 0.2 * u, 0.034 * u, 0, vink[k], 1, 1);
+              if (k === 2) decal(X, Y, z + 5e-3, 0, 0.215 * u, 0.215 * u, 8e-3, 0, DARK, 1, 1);
+            });
+            if (on) late.push([hoop, names]);
+            else [hoop, names].forEach((f) => f());
+          }
+          const fence = (i, d, up) => {
+            const [dx, dy] = DIRS[d];
+            const { x, y } = cell(i);
+            const slab = (e, h, lit, shade) => block(x + dx * 0.5, y + dy * 0.5, 0, dx ? e : 0.33 + e, dy ? e : 0.33 + e, h, 0.03, lit, shade, 0.01);
+            slab(0.075, 0.02 + 0.2 * up, ink(1, 1), [1, 1, base, 0]);
+            slab(0.035, 0.03 + 0.2 * up, ink(0, 0), ink(0, 0));
+          };
+          actors.forEach((a, v) => {
+            const w2 = a.bump && a.d >= 0 ? (now - a.t0) / s.wall : 1;
+            if (w2 < 1)
+              fence(
+                a.from,
+                a.d,
+                Math.sin(Math.min(1, w2 * 1.6) * Math.PI * 0.5) * (w2 > 0.55 ? 1 - ease((w2 - 0.55) / 0.45) : 1)
+              );
+            const k = skin[v];
+            const [R0, r0, h, bev] = RADII[k];
+            const [R, r] = [R0 * a.grow, r0 * a.grow];
+            const z = a.z;
+            const under = pedalT[a.to];
+            const home = C.mark.findIndex((m, w3) => m === a.to && homeT[w3] > 0.5);
+            if (under > 0.02 && k < 2) {
+              const e = R + 0.05 * under;
+              decal(a.x, a.y, z + 7e-3, 0, e, e, 0, 0, home < 0 ? PAPER : tint(skin[home]), 1, 0);
+            }
+            if (k === 0) block(a.x, a.y, z, R0 * a.sx, R0 * a.sx, h * a.sz, R0 * a.sx, vlit[0], vshade[0], bev);
+            else {
+              ring(a.x, a.y, z, R0 * a.sx, r0 * a.sx, h * a.sz, vlit[k], vshade[k], bev);
+              if (k === 2) decal(a.x, a.y, z + 6e-3, 0, R + 0.028, R + 0.028, 0.016, 0, DARK, 1, 1);
+            }
+          });
+          for (const [x0, y0, z0, k] of pins) {
+            const x = x0 - 0.35;
+            const y = y0 + 0.35 + 0.3 * Math.sin(TILT);
+            const z = z0 + 0.3 * Math.cos(TILT);
+            const I = k === 2 ? DARK : vink[k];
+            decal(x, y, z, 0, 0.175, 0.175, 0, 0, DARK, 1, 0);
+            decal(x, y, z + 1e-3, 0, 0.153, 0.153, 0, 0, k === 2 ? vink[2] : PAPER, 1, 0);
+            decal(x, y, z + 2e-3, 0, 0.08, 0.08, 0.021, 0, I, 1, 1);
+            decal(x, y, z + 2e-3, 0, 0.128, 0.128, 0.013, 0, I, 1, 5);
+          }
+          late.forEach((q) => q[0]());
+          if (s.showNext)
+            s.queue.forEach((q) => {
+              var _a2;
+              const a = actors[q.v];
+              if (!a || q.d < 0 && !q.wait) return;
+              const mates = actors.filter((b, w2) => w2 !== q.v && Math.hypot(b.x - a.x, b.y - a.y) < 0.5).length;
+              const k = skin[q.v];
+              const lone = !mates && k !== 0;
+              const z = a.z + (lone ? RADII[k][2] * 0.55 : 0.47);
+              const side2 = mates && V > 2 ? k === 2 ? 0.16 : -0.16 : 0;
+              const x = a.x;
+              const y = a.y - side2;
+              const u = V > 2 && mates ? 0.8 : 1;
+              const I = lone ? DARK : [0, 0, 0];
+              const f = q.d >= 0 && s.fly.find((f2) => f2.v === q.v);
+              const t = f ? clamp((now - f.t0) / s.pace) : 1;
+              if (!lone)
+                decal(x, y, z, 0, 0.165 * u, 0.165 * u, 0, 0, k === 1 ? [0.55, 1, 0] : k === 0 ? [1, 0.62, 0] : DARK, 1, 0);
+              else decal(a.x, a.y, a.z + 0.012, 0, RADII[k][1] * a.sx, RADII[k][1] * a.sx, 0, 0, [0, 0, 0], 1, 0);
+              const old = t < 1 && a.d >= 0 && now - a.t0 < a.dur;
+              if (t < 1) {
+                const me = actors[0];
+                const e2 = t * t * (3 - 2 * t);
+                const X = mix(me.x, x, e2);
+                const Y = mix(me.y, y, e2);
+                const Z = mix(me.z + RADII[skin[0]][2], z, e2) + Math.sin(t * Math.PI) * 0.3 + 0.05;
+                chips.push([X, Y, Z, mix(TURN[f.d], TURN[f.to], e2)]);
+                if (!old) return;
+              }
+              if (q.wait && !old) {
+                for (const i of [-1, 0, 1]) decal(x + i * 0.092 * u, y, z + 4e-3, 0, 0.03 * u, 0.03 * u, 0, 0, I, 1, 0);
+                return;
+              }
+              const way = old ? a.d : q.d;
+              const two = ((_a2 = q.n) != null ? _a2 : 1) > 1;
+              if (!old && q.stop) fence(a.to, q.d, 0.3 * (f ? clamp((now - f.t0 - s.pace) / 120) : 1));
+              const rot = TURN[way];
+              const pop = f && !old ? 1 + 0.5 * clamp(1 - (now - f.t0 - s.pace) / 160) : 1;
+              const e = (two ? 0.084 : 0.105) * u * pop;
+              const [dx, dy] = two ? DIRS[way].map((q2) => q2 * 0.07 * u) : [0, 0];
+              decal(x - dx, y - dy, z + 4e-3, rot, e, e, 0, 0, I, 1, 6);
+              if (two) decal(x + dx, y + dy, z + 4e-3, rot, e, e, 0, 0, I, 1, 6);
+            });
+          late.forEach((q) => q[1]());
+          for (const [x, y, z, rot] of chips) {
+            decal(x, y, z, 0, 0.2, 0.2, 0, 0, PAPER, 1, 0);
+            decal(x, y, z + 2e-3, 0, 0.175, 0.175, 0, 0, vink[skin[0]], 1, 0);
+            decal(x, y, z + 4e-3, rot, 0.1, 0.1, 0, 0, PAPER, 1, 6);
+          }
+          return {
+            blocks: new Float32Array(blocks),
+            rings: new Float32Array(rings),
+            decals: new Float32Array(decals),
+            overs: new Float32Array(overs),
+            groundZ: -TILE_H
+          };
+        };
+        s.spot = (at) => {
+          if (typeof at !== "number") return at[2] ? [at[0] + 0.5, at[1], 0] : [at[0], at[1] + GAP, -TILE_H];
+          const a = actors[at];
+          const [R, , h] = RADII[skin[at]];
+          return [a.x, a.y - R * 0.86, a.z + h];
+        };
+        s.fit = (w, h, [l, t, r, b]) => ({
+          scale: Math.min(
+            (r - l) / (C.w + 0.6),
+            (b - t) / ((C.h + 0.4) * Math.cos(TILT) + 0.55),
+            clamp(Math.min(h > w ? w * 1.6 : w, h * 1.6) / 11, 84, 150)
+          ),
+          ox: (l + r - w) / 2,
+          oy: (t + b - h) / 2
+        });
+        s.camera = (w, h, lens) => {
+          const cam = camera({ cx: (C.w - 1) / 2, cy: (C.h - 1) / 2, tilt: TILT, w, h, ...lens });
+          cam.bounds = [-0.6, -0.6, C.w - 0.4, C.h - 0.4];
+          return cam;
+        };
+        s.under = (cam, q) => C.cells.some(({ x, y }) => {
+          const [l, t] = cam.project(x - GAP, y - GAP, 0.5);
+          const [r, b] = cam.project(x + GAP, y + GAP, -TILE_H);
+          return r > q.left && l < q.right && b > q.top && t < q.bottom;
+        });
+        return s;
+      }
+      return { RADII, createScene };
+    })();
+    $m["levels.js"] = (() => {
+      const canon = (...late) => late.map((delay) => ({ kind: "canon", delay }));
+      const inv = (delay) => [{ kind: "canon", delay, mirror: "v" }];
+      const crab = (delay) => [{ kind: "crab", delay, mirror: "both" }];
+      const contra = (delay) => [{ kind: "canon", delay, mirror: "both" }];
+      const turn = (delay) => [{ kind: "canon", delay, mirror: "turn" }];
+      const slow = (delay) => [{ kind: "slow", delay }];
+      const quick = (delay) => [{ kind: "canon", delay, stride: 2 }];
+      const loop = (delay) => [{ kind: "loop", delay }];
+      const LEVELS = [
+        // ---------- 第一章 卡农：它晚几拍，照你按的键走一遍 ----------
+        {
+          id: "c1",
+          ch: "canon",
+          name: "慢一拍",
+          par: 3,
+          keys: [1, 2, -3],
+          echo: canon(1),
+          grid: ["...", "   ", "..."],
+          start: [[0, 0], [0, 2]],
+          mark: [[1, 0], [2, 2]],
+          hint: "你先到了也别停。再往前走一步，看回声走到哪儿。"
+        },
+        // →→←
+        {
+          id: "c2",
+          ch: "canon",
+          name: "隔墙",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: ["   ..", ". .. ", ". .  "],
+          start: [[0, 2], [2, 2]],
+          mark: [[0, 2], [4, 0]],
+          hint: "它要往哪走，你就往哪按。前面是墙也照按：人不动，它照样走。"
+        },
+        // ↑→↑→↓
+        {
+          id: "c3",
+          ch: "canon",
+          name: "放它进来",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".  ", "A.a", " . "],
+          start: [[1, 2], [0, 0]],
+          mark: [[1, 2], [1, 1]],
+          tags: [[[2, 1], "踏板"], [[0, 1], "桥"]],
+          hint: "它要先往下，再往右。这两下你站在踏板上按：撞着墙，人不动。"
+        },
+        // ↑→↓→←↓
+        {
+          id: "c4",
+          ch: "canon",
+          name: "送行",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: ["a.A..", "    ."],
+          start: [[0, 0], [0, 0]],
+          mark: [[4, 1], [0, 0]],
+          note: "回声这次慢两拍。它要走的路也不画了，你自己看。",
+          hint: "门关了也能敲，它在里面听得见。"
+        },
+        // →→→←→↓
+        {
+          id: "c5",
+          ch: "canon",
+          name: "敲门",
+          par: 7,
+          keys: [1, 2, -2],
+          echo: canon(2),
+          grid: [".  ", ".A ", "a.."],
+          start: [[0, 0], [0, 0]],
+          mark: [[0, 0], [2, 2]],
+          hint: "路过那座桥的时候，敲一下试试。"
+        },
+        // ↓→↓→↑←↑
+        {
+          id: "c6",
+          ch: "canon",
+          name: "音叉",
+          par: 8,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "三岔口下面那格不是死路。"
+        },
+        // ↓→↓←←↑→↑
+        {
+          id: "c7",
+          ch: "canon",
+          name: "左边那间",
+          par: 11,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: [" A ", "...", " . ", " a ", " . "],
+          start: [[1, 4], [1, 4]],
+          mark: [[1, 4], [0, 1]],
+          hint: "从右边回来也要按一次左，留给它用。"
+        },
+        // ↑↑↑↑↓→↑←↓↓↓
+        // ---------- 第二章 倒影：上下反着走 ----------
+        {
+          id: "i1",
+          ch: "inv",
+          name: "分头走",
+          par: 4,
+          keys: [1, 2],
+          echo: inv(1),
+          grid: ["...", ". .", "..."],
+          start: [[0, 1], [0, 1]],
+          mark: [[2, 0], [2, 2]],
+          hint: "你走上面那条，看它走哪条。"
+        },
+        // ↑→→↑（2 种）
+        {
+          id: "i2",
+          ch: "inv",
+          name: "锁着的门",
+          par: 5,
+          keys: [2, 1],
+          echo: inv(1),
+          grid: ["A.", ". ", ". ", "a."],
+          start: [[0, 1], [0, 1]],
+          mark: [[1, 0], [1, 3]],
+          hint: "这块踏板该由谁去踩？"
+        },
+        // ↑↑→↑→
+        {
+          id: "i3",
+          ch: "inv",
+          name: "都上楼",
+          par: 4,
+          keys: [2, 1],
+          echo: inv(1),
+          grid: ["...", " . "],
+          start: [[1, 1], [1, 1]],
+          mark: [[0, 0], [2, 0]],
+          hint: "它上楼的时候，你往哪边按？"
+        },
+        // ↓→↑←
+        {
+          id: "i4",
+          ch: "inv",
+          name: "踩着就断",
+          par: 4,
+          keys: [2, 1],
+          echo: inv(1),
+          grid: [".", "a", ".", "1", "."],
+          start: [[0, 2], [0, 2]],
+          mark: [[0, 1], [0, 4]],
+          note: "双框的桥反过来：有人踩着踏板，它就断。",
+          learn: ["双框的桥", "反过来：有人踩着踏板，它就断。"],
+          hint: "你踩在踏板上，它的桥就没了。先走开一点。"
+        },
+        // ↑↑↑↓
+        {
+          id: "i5",
+          ch: "inv",
+          name: "缺个角",
+          par: 7,
+          keys: [2, 1],
+          echo: inv(1),
+          grid: ["..1", "a ."],
+          start: [[0, 1], [0, 1]],
+          mark: [[0, 1], [2, 1]],
+          hint: "看看谁站在踏板上，桥是什么样。"
+        },
+        // ↓→↑→↑←↓
+        {
+          id: "i6",
+          ch: "inv",
+          name: "音叉之二",
+          par: 7,
+          keys: [2, 1],
+          echo: inv(1),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          note: "还是那把音叉，换了一种回声。",
+          hint: "先别急着走，送它一程。"
+        },
+        // ↑←←↓→→↑
+        {
+          id: "i7",
+          ch: "inv",
+          name: "小坑",
+          par: 10,
+          keys: [1, 2],
+          echo: inv(2),
+          grid: ["...a", " A  "],
+          start: [[0, 0], [0, 0]],
+          mark: [[0, 0], [3, 0]],
+          hint: "那座桥不通向哪里，但站在里面能撞墙。"
+        },
+        // →→→←←↓→→↑←
+        // ---------- 第三章 逆行：把你上一小节倒着走回去 ----------
+        {
+          id: "r1",
+          ch: "crab",
+          name: "脚印",
+          par: 4,
+          keys: [1, 3],
+          echo: crab(2),
+          grid: [". ", ". ", "..", " ."],
+          start: [[1, 3], [0, 2]],
+          mark: [[0, 0], [1, 3]],
+          hint: "往前走就行。看看它走的是哪条路。"
+        },
+        // ↑←↑↑
+        {
+          id: "r2",
+          ch: "crab",
+          name: "台阶",
+          par: 5,
+          keys: [1, 3, -3],
+          echo: crab(2),
+          grid: [". .. ", ".  ..", ".    ", ".    "],
+          start: [[0, 0], [4, 1]],
+          mark: [[0, 3], [2, 0]],
+          hint: "一节两下，它先走你后按的那一下。"
+        },
+        // ↓→↓→↓
+        {
+          id: "r3",
+          ch: "crab",
+          name: "出门回家",
+          par: 5,
+          keys: [1, 3],
+          echo: crab(2),
+          grid: [". ", ". ", ". ", ". ", ".."],
+          start: [[0, 2], [0, 2]],
+          mark: [[0, 2], [1, 4]],
+          hint: "它拐弯的那一下，要按在一节的最后。"
+        },
+        // ↑↑↓←↓
+        {
+          id: "r4",
+          ch: "crab",
+          name: "一进一出",
+          par: 8,
+          keys: [2, 1],
+          echo: crab(2),
+          grid: ["..   ", " A..a", "..   "],
+          start: [[0, 0], [4, 1]],
+          mark: [[2, 1], [0, 2]],
+          hint: "它过了桥先往下拐。这一下你什么时候按？"
+        },
+        // →↓→→→↑←←
+        {
+          id: "r5",
+          ch: "crab",
+          name: "擦肩",
+          par: 8,
+          keys: [3, 1],
+          echo: crab(3),
+          grid: [".    ", "A...a", ".    "],
+          start: [[2, 1], [0, 0]],
+          mark: [[0, 2], [2, 1]],
+          hint: "一节的最后一下，它马上就走。那时你还踩着踏板。"
+        },
+        // →→↑←←←←↓
+        {
+          id: "r6",
+          ch: "crab",
+          name: "音叉之三",
+          par: 6,
+          keys: [2, 1],
+          echo: crab(2),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "出发之前，先替它按好头两步。"
+        },
+        // →↑↓→→↑
+        {
+          id: "r7",
+          ch: "crab",
+          name: "井",
+          par: 10,
+          keys: [2, 1],
+          echo: crab(2),
+          grid: ["...", " A ", " . ", " . ", " a "],
+          start: [[0, 0], [1, 4]],
+          mark: [[1, 0], [2, 0]],
+          hint: "桥上站着人，桥就不会收。"
+        },
+        // ↓→↓↑↓↓←↓↑↑
+        // ---------- 第四章 赋格：两个回声 ----------
+        {
+          id: "f1",
+          ch: "fugue",
+          name: "靠拢",
+          par: 4,
+          keys: [2, 1, -5, 2],
+          echo: canon(1, 2),
+          grid: [".", ".", ".", ".", "."],
+          start: [[0, 0], [0, 4], [0, 3]],
+          mark: [[0, 1], [0, 2], [0, 3]],
+          hint: "你一步就能到，难的是最底下那个蓝环。"
+        },
+        // ↓↑↑↓
+        {
+          id: "f2",
+          ch: "fugue",
+          name: "排队过桥",
+          par: 7,
+          keys: [3, 1, -2, 2],
+          echo: canon(1, 2),
+          grid: [".   ", "a   ", ".A  ", " .a."],
+          start: [[0, 2], [0, 1], [0, 0]],
+          mark: [[1, 3], [3, 3], [2, 3]],
+          hint: "看看谁要去最里面，就让谁先过桥。"
+        },
+        // ↓↓→↓→→↓
+        {
+          id: "f3",
+          ch: "fugue",
+          name: "挪挪脚",
+          par: 7,
+          keys: [1, 3, -2, 3],
+          echo: canon(1, 2),
+          grid: [".  ", "1.a", ".  "],
+          start: [[2, 1], [1, 1], [0, 0]],
+          mark: [[2, 1], [0, 0], [1, 1]],
+          hint: "有人踩着踏板，双框的桥就断着。"
+        },
+        // ←↓←→↑↑→
+        {
+          id: "f4",
+          ch: "fugue",
+          name: "四格三人",
+          par: 6,
+          keys: [3, 1, -7, 2],
+          echo: canon(1, 2),
+          grid: ["a.", ".A"],
+          start: [[1, 0], [0, 0], [0, 1]],
+          mark: [[0, 0], [0, 1], [1, 0]],
+          hint: "「右」撞了桥也没白按，想想谁会听到。"
+        },
+        // ↓←→↑↓↑
+        {
+          id: "f5",
+          ch: "fugue",
+          name: "接力",
+          par: 9,
+          keys: [1, 3, -5, 3],
+          echo: canon(1, 2),
+          grid: [" a ", "...", " A ", " . "],
+          start: [[0, 1], [1, 1], [1, 3]],
+          mark: [[1, 1], [1, 3], [0, 1]],
+          hint: "蓝环要过桥，得有人替它踩。那个人又怎么过来？"
+        },
+        // →↑↑↑←↓←↓→
+        {
+          id: "f6",
+          ch: "fugue",
+          name: "音叉之四",
+          par: 9,
+          keys: [2, 1],
+          echo: [...inv(1), ...crab(2)],
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0], [1, 2]],
+          mark: [[2, 0], [1, 2], [0, 0]],
+          hint: "蓝环要走「下、左、下」，轮到你按就是「上、左、上」。"
+        },
+        // ↓→↑→←↓↑→↑
+        {
+          id: "f7",
+          ch: "fugue",
+          name: "会车",
+          par: 9,
+          keys: [2, 1, -3, 5],
+          echo: [...canon(1), ...inv(2)],
+          grid: [".....", "  .  "],
+          start: [[1, 0], [3, 0], [4, 0]],
+          mark: [[3, 0], [4, 0], [1, 0]],
+          hint: "按「下」的时候，他们两个只有一个会掉进坑里。"
+        },
+        // ←↓←←←↑→→→
+        // ---------- 终曲 ----------
+        // 棋盘就是「送行」。回声是玩家当时按下的键，你站到回声的位置上。take = 没有录音时用的那一卷
+        {
+          id: "end",
+          ch: "coda",
+          name: "二重奏",
+          tape: "c4",
+          take: "RRRLRD",
+          rule: "它照从前的你走",
+          note: "这回你是环。圆顶是从前的你，照着你解「送行」那次的走法走。",
+          spare: "这回你是环。圆顶照着备好的一份「送行」的走法走。",
+          hint: "它要过桥的时候，你得踩着踏板。最后你还得站回踏板上。"
+        },
+        // ---------- 第五章 反行：你往哪边走，它就往对面走 ----------
+        {
+          id: "n1",
+          ch: "contra",
+          name: "半路碰上",
+          par: 5,
+          keys: [1, 2],
+          echo: contra(1),
+          grid: [".  ", ".. ", " .."],
+          start: [[0, 0], [2, 2]],
+          mark: [[2, 2], [0, 0]],
+          hint: "它头一步得往左走。这一下，在你这边是撞墙。"
+        },
+        // →↓→↓→
+        {
+          id: "n2",
+          ch: "contra",
+          name: "借过",
+          par: 5,
+          keys: [1, 3, -3],
+          echo: contra(1),
+          grid: [". ", "1.", " .", "a."],
+          start: [[0, 0], [0, 3]],
+          mark: [[1, 2], [0, 3]],
+          note: "双框的桥又来了：有人踩着踏板，它反而断。",
+          hint: "它踩着踏板，你的桥就断着。撞撞墙，让它走开一步再回来。"
+        },
+        // ←→↓→↓
+        {
+          id: "n3",
+          ch: "contra",
+          name: "跺脚",
+          par: 6,
+          keys: [3, 2],
+          echo: contra(1),
+          grid: [". ", ". ", "..", ". ", ".."],
+          start: [[0, 2], [1, 4]],
+          mark: [[0, 2], [0, 0]],
+          hint: "它要爬四层楼，你就得往下按四下。站在哪儿按，自己才不会动？"
+        },
+        // →↓↓↓↓←
+        {
+          id: "n4",
+          ch: "contra",
+          name: "你先请",
+          par: 8,
+          keys: [1, 3],
+          echo: contra(1),
+          grid: ["...", ".  ", "..."],
+          start: [[0, 0], [2, 0]],
+          mark: [[0, 2], [2, 2]],
+          hint: "往下的路只有左边那一列。你往右走，它才会走到左边来。"
+        },
+        // →→↑↑←←↓↓
+        {
+          id: "n5",
+          ch: "contra",
+          name: "断了一级",
+          par: 9,
+          keys: [2, 3],
+          echo: contra(1),
+          grid: [".  ", ".A ", " ..", "  a"],
+          start: [[0, 0], [2, 2]],
+          mark: [[2, 2], [0, 0]],
+          hint: "踏板就在它下面一格。想想你往哪边按，它才会下去踩。"
+        },
+        // ↑↓→↓→↓→↓↑
+        {
+          id: "n6",
+          ch: "contra",
+          name: "音叉之五",
+          par: 7,
+          keys: [2, 1],
+          echo: contra(1),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "先别动身。在原地撞墙，把它一路叫到你脚下。"
+        },
+        // ↑→→↓→→↑（3 种）
+        {
+          id: "n7",
+          ch: "contra",
+          name: "顶住",
+          par: 10,
+          keys: [2, 1, -7],
+          echo: contra(1),
+          grid: ["a   ", ".   ", ".   ", "..A."],
+          start: [[0, 3], [3, 3]],
+          mark: [[3, 3], [0, 3]],
+          hint: "你下楼的时候，它一直往上顶。让它顶在桥上，桥就断不了。"
+        },
+        // ↑↑↑→↓↓↓→→→
+        // ---------- 第六章 转调：方向转个弯，上变右、右变下、下变左、左变上 ----------
+        {
+          id: "m1",
+          ch: "turn",
+          name: "横着走",
+          par: 4,
+          keys: [1, 3],
+          echo: turn(1),
+          grid: ["... ", " ..."],
+          start: [[2, 0], [1, 1]],
+          mark: [[0, 0], [3, 1]],
+          hint: "它要往右，你就往上撞墙：你不动，它照样走。"
+        },
+        // ↑↑←←
+        {
+          id: "m2",
+          ch: "turn",
+          name: "慢走不送",
+          par: 5,
+          keys: [3, 1],
+          echo: turn(1),
+          grid: ["..  ", " .. ", "  ..", "   ."],
+          start: [[0, 0], [1, 1]],
+          mark: [[0, 0], [3, 3]],
+          hint: "只管把它下楼的四步按完。你自己顶多挪开一格，最后正好回家。"
+        },
+        // ↑→↑→←
+        {
+          id: "m3",
+          ch: "turn",
+          name: "大一号",
+          par: 6,
+          keys: [3, 1],
+          echo: turn(1),
+          grid: [".. ", "...", "  .", " .."],
+          start: [[0, 1], [0, 1]],
+          mark: [[0, 1], [1, 3]],
+          hint: "它拐的弯比你大一号。多出来的两格，要你撞着墙替它按。"
+        },
+        // ↑↑→→↓←
+        {
+          id: "m4",
+          ch: "turn",
+          name: "占座",
+          par: 7,
+          keys: [2, 3],
+          echo: turn(1),
+          grid: [". ", "..", "..", ". "],
+          start: [[1, 2], [1, 2]],
+          mark: [[0, 0], [0, 3]],
+          hint: "先去它的靶子上把它叫过来。你再往上走，它只会顶着墙。"
+        },
+        // ←↓→→↑↑↑
+        {
+          id: "m5",
+          ch: "turn",
+          name: "家门口",
+          par: 8,
+          keys: [2, 1],
+          echo: turn(1),
+          grid: ["...", ". .", ". .", "..."],
+          start: [[2, 3], [0, 0]],
+          mark: [[0, 0], [2, 3]],
+          hint: "离靶子还差一步先停下。站上去以后，右边就没有墙可撞了。"
+        },
+        // ←←↑↑→→→↑
+        {
+          id: "m6",
+          ch: "turn",
+          name: "音叉之六",
+          par: 8,
+          keys: [2, 1],
+          echo: turn(2),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          note: "回声这次慢两拍。",
+          hint: "路上要往左按一次：它最后往上走的那一步，全靠这一下。"
+        },
+        // ↓→↓↓←↑→↑（3 种）
+        {
+          id: "m7",
+          ch: "turn",
+          name: "扶梯子",
+          par: 9,
+          keys: [2, 1],
+          echo: turn(1),
+          grid: [".  ", "A  ", "..a"],
+          start: [[0, 2], [2, 2]],
+          mark: [[0, 2], [0, 0]],
+          hint: "你站在桥上，它才上得去。桥断着的时候，也能当墙撞。"
+        },
+        // ↑↑↓↑↓↓←←↓
+        // ---------- 第七章 慢板：两拍走一步，只学你的单数步 ----------
+        {
+          id: "s1",
+          ch: "slow",
+          name: "它住二楼",
+          par: 5,
+          keys: [2, 1],
+          echo: slow(1),
+          grid: ["..", ". ", "..", ". "],
+          start: [[0, 3], [0, 3]],
+          mark: [[1, 0], [1, 2]],
+          hint: "它上一层就该拐弯了。那时你还在半路，照样往右按。"
+        },
+        // ↑↑→↑→
+        {
+          id: "s2",
+          ch: "slow",
+          name: "原地踏步",
+          par: 6,
+          keys: [2, 1],
+          echo: slow(1),
+          grid: [". ", ". ", "..", " .", " ."],
+          start: [[0, 1], [0, 2]],
+          mark: [[0, 0], [1, 4]],
+          hint: "单数步下去，双数步上来，它就只学到下去。"
+        },
+        // →↑↓↑↓↑
+        {
+          id: "s3",
+          ch: "slow",
+          name: "它不着急",
+          par: 6,
+          keys: [1, 2],
+          echo: slow(1),
+          grid: [" .   ", "a..A."],
+          start: [[1, 1], [1, 1]],
+          mark: [[4, 1], [1, 0]],
+          hint: "它踩上踏板要站两拍，够你走到桥上。"
+        },
+        // ←→→→↑→
+        {
+          id: "s4",
+          ch: "slow",
+          name: "桥上歇脚",
+          par: 7,
+          keys: [1, 2, -7],
+          echo: slow(1),
+          grid: ["a   ", "..A.", "  . "],
+          start: [[1, 1], [3, 1]],
+          mark: [[2, 2], [3, 1]],
+          hint: "它会在桥上歇一拍，够你从踏板赶过来。"
+        },
+        // ←↑←↓→→↓
+        {
+          id: "s5",
+          ch: "slow",
+          name: "错开一步",
+          par: 9,
+          keys: [1, 2],
+          echo: slow(1),
+          grid: [".    ", "...  ", ". ...", ".   ."],
+          start: [[0, 3], [1, 1]],
+          mark: [[4, 3], [0, 0]],
+          hint: "你的路照走就行。出发前先撞一下墙，它学到的那几步就全换了。"
+        },
+        // ←↑↑→→↓→→↓
+        {
+          id: "s6",
+          ch: "slow",
+          name: "音叉之七",
+          par: 9,
+          keys: [2, 1],
+          echo: slow(1),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "「左」按在单数步给它学，「右」按在双数步留给自己。"
+        },
+        // ↓→←→←→↑→↑（10 种）
+        {
+          id: "s7",
+          ch: "slow",
+          name: "叫它起床",
+          par: 9,
+          keys: [1, 2, -7],
+          echo: slow(1),
+          easy: true,
+          grid: ["A.", ". ", "a ", ". ", ". ", ".."],
+          start: [[1, 5], [1, 0]],
+          mark: [[1, 5], [0, 1]],
+          hint: "站在踏板上叫它出门。回家路上你下三步，它只跟着下一步。"
+        },
+        // ←↑↑↑←↓↓↓→
+        // ---------- 第八章 快板：一步走两格，第二格走不通就只走一格 ----------
+        {
+          id: "q1",
+          ch: "quick",
+          name: "它腿长",
+          par: 3,
+          keys: [2, 1],
+          echo: quick(1),
+          grid: [".  ", ".  ", "..."],
+          start: [[0, 0], [0, 0]],
+          mark: [[0, 0], [2, 2]],
+          hint: "它一步能走两格：你下去一格，它就到底了。"
+        },
+        // ↓→↑
+        {
+          id: "q2",
+          ch: "quick",
+          name: "冲过头",
+          par: 5,
+          keys: [2, 3, -2],
+          echo: quick(1),
+          grid: [" .  ", "....", " .  ", " .  "],
+          start: [[1, 0], [0, 1]],
+          mark: [[1, 0], [1, 3]],
+          hint: "它在路口停不住，得让它冲到头，再折回来。"
+        },
+        // →→←↓↑
+        {
+          id: "q3",
+          ch: "quick",
+          name: "自己开门",
+          par: 5,
+          keys: [2, 1],
+          echo: quick(1),
+          grid: ["A.", ". ", "a ", ". ", "A."],
+          start: [[0, 2], [1, 0]],
+          mark: [[0, 2], [1, 4]],
+          hint: "下面那座桥不用你管，它踩着踏板就冲过去了。"
+        },
+        // ←↓↓→↑
+        {
+          id: "q4",
+          ch: "quick",
+          name: "踩刹车",
+          par: 6,
+          keys: [3, 2, -3],
+          echo: quick(1),
+          grid: [".  ", ".  ", "1.a", ".  ", ".  "],
+          start: [[0, 0], [0, 0]],
+          mark: [[1, 2], [0, 3]],
+          note: "双框的桥又来了：有人踩着踏板，它反而断。",
+          hint: "你踩着踏板，桥就断了，它往上只走得了一格。"
+        },
+        // ↓↓→→↑←
+        {
+          id: "q5",
+          ch: "quick",
+          name: "拐不进来",
+          par: 7,
+          keys: [1, 2],
+          echo: quick(1),
+          grid: [" . ", ".. ", " ..", " . "],
+          start: [[0, 1], [0, 1]],
+          mark: [[1, 3], [1, 0]],
+          hint: "它一冲就过了岔口，旁边那间你拐得进，它拐不进。"
+        },
+        // →↓→↑↑←↓
+        {
+          id: "q6",
+          ch: "quick",
+          name: "音叉之八",
+          par: 7,
+          keys: [2, 1],
+          echo: quick(1),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "中间那一排，它一步就冲过去了，往左按一下就够。"
+        },
+        // ↓→→←↑→↑（2 种）
+        {
+          id: "q7",
+          ch: "quick",
+          name: "留它看家",
+          par: 10,
+          keys: [3, 2, -7],
+          echo: quick(1),
+          grid: [".   ", "....", "   ."],
+          start: [[0, 0], [0, 0]],
+          mark: [[3, 2], [0, 0]],
+          hint: "它退得比你快，先到家门口。你撞一下墙，它就进去了。"
+        },
+        // ↓→→→←←↑→→↓
+        // ---------- 第九章 固定低音：学会你头几步，一直反复 ----------
+        {
+          id: "g1",
+          ch: "ground",
+          name: "头也不回",
+          par: 5,
+          keys: [2, 1],
+          echo: loop(2),
+          grid: [".", ".", ".", ".", ".", "."],
+          start: [[0, 3], [0, 0]],
+          mark: [[0, 2], [0, 3]],
+          hint: "它学会的两步会一直走下去。以后你掉头，它也不跟着。"
+        },
+        // ↓↓↑↑↑
+        {
+          id: "g2",
+          ch: "ground",
+          name: "爬楼梯",
+          par: 8,
+          keys: [2, 1],
+          echo: loop(2),
+          grid: [".   ", "..  ", " .. ", "  .."],
+          start: [[0, 1], [3, 3]],
+          mark: [[3, 3], [0, 0]],
+          hint: "楼梯一级一级都一样。教会它上一级，它自己就爬到顶。"
+        },
+        // ←↑↓→↓→↓→
+        {
+          id: "g3",
+          ch: "ground",
+          name: "老是推门",
+          par: 7,
+          keys: [1, 3],
+          echo: loop(2),
+          grid: [".   ", ".   ", ".   ", "a.A."],
+          start: [[0, 0], [3, 3]],
+          mark: [[0, 0], [1, 3]],
+          hint: "教会它往左推门，它会隔一拍推一次。你只管去踩踏板。"
+        },
+        // ←↓↓↓↑↑↑
+        {
+          id: "g4",
+          ch: "ground",
+          name: "来回踩",
+          par: 8,
+          keys: [1, 2],
+          echo: loop(2),
+          grid: ["A..", ".  ", "a.."],
+          start: [[1, 0], [1, 2]],
+          mark: [[2, 2], [1, 2]],
+          hint: "桥断着，也先去撞一下。看看它学了这一下，会踩到哪儿。"
+        },
+        // ←→←←↓↓→→
+        {
+          id: "g5",
+          ch: "ground",
+          name: "串门",
+          par: 9,
+          keys: [2, 1],
+          echo: loop(3),
+          grid: ["..", ". ", "..", ". ", ".."],
+          start: [[1, 0], [1, 2]],
+          mark: [[1, 4], [1, 0]],
+          hint: "它要走四步，你只能教三步。中间撞墙的那两下不碍事。"
+        },
+        // ←↑→←↓↓↓↓→
+        {
+          id: "g6",
+          ch: "ground",
+          name: "音叉之九",
+          par: 8,
+          keys: [2, 1],
+          echo: loop(4),
+          grid: [". .", "...", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "前四步照它要走的路来，后四步再走自己的。"
+        },
+        // ↓←←↑↓→→↑
+        {
+          id: "g7",
+          ch: "ground",
+          name: "换岗",
+          par: 11,
+          keys: [3, 1],
+          echo: loop(3),
+          grid: ["a    ", "...A.", "   . "],
+          start: [[2, 1], [0, 0]],
+          mark: [[2, 1], [3, 2]],
+          hint: "它走下踏板的那一步，到了桥上还要再用一次。"
+        },
+        // ↓→→←←←←↑↓→→
+        // 第二首终曲：棋盘是「桥上歇脚」。那回回声慢，这回换你站到它的位置上，一步走两格
+        {
+          id: "coda2",
+          ch: "coda2",
+          name: "追上来",
+          tape: "s4",
+          take: "LULDRRD",
+          stride: 2,
+          rule: "它照从前的你走，你一步走两格",
+          note: "这回你是环，一步走两格。圆顶是从前的你，照着你解「桥上歇脚」那次的走法走。",
+          spare: "这回你是环，一步走两格。圆顶照着备好的一份「桥上歇脚」的走法走。",
+          hint: "趁它踩着踏板，先冲过桥来。等它要过桥，就轮到你去踩。"
+        },
+        // ---------- 第十章 休止：站在休止格上按的键，它听不见 ----------
+        {
+          id: "p1",
+          ch: "rest",
+          name: "坐过站",
+          par: 4,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [". ", "_.", "..", " ."],
+          start: [[0, 0], [0, 0]],
+          mark: [[1, 3], [0, 2]],
+          hint: "你在休止格上拐弯，它听不见，就不会跟着你拐。"
+        },
+        // ↓→↓↓
+        {
+          id: "p2",
+          ch: "rest",
+          name: "溜回家",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".  ", "._ ", " .."],
+          start: [[0, 0], [0, 1]],
+          mark: [[0, 0], [2, 2]],
+          hint: "把它送到半路，你就从休止格溜回来。"
+        },
+        // →↓→←↑
+        {
+          id: "p3",
+          ch: "rest",
+          name: "去对面喊",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [" . ", "_..", " . "],
+          start: [[1, 0], [1, 2]],
+          mark: [[0, 1], [1, 0]],
+          hint: "站在休止格上撞墙，它听不见。换一头再撞。"
+        },
+        // ↓→↑↑←←
+        {
+          id: "p4",
+          ch: "rest",
+          name: "兜一圈",
+          par: 6,
+          keys: [1, 3],
+          echo: canon(1),
+          grid: [". ", "..", "._", ".."],
+          start: [[1, 2], [1, 3]],
+          mark: [[0, 0], [1, 3]],
+          hint: "它总要走开的。别拦它，让它兜一圈转回原地。"
+        },
+        // ↑←↑→↓↑
+        {
+          id: "p5",
+          ch: "rest",
+          name: "别出声",
+          par: 8,
+          keys: [1, 3],
+          echo: canon(1),
+          grid: [".   ", "A   ", ".._ ", " ..a"],
+          start: [[1, 2], [2, 2]],
+          mark: [[0, 0], [1, 2]],
+          hint: "从休止格出来那一步它没听见，会在踏板上多站一拍。"
+        },
+        // ↓→↑←←↑←↑
+        {
+          id: "p6",
+          ch: "rest",
+          name: "音叉之十",
+          par: 9,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [". .", "...", " _ "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "坑里按的，它听不见。这回换它下坑，你从上面过去。"
+        },
+        // ↓←↓→→↑←↑↑（3 种）
+        {
+          id: "p7",
+          ch: "rest",
+          name: "原路请回",
+          par: 11,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [" .", " _", "..", ". ", ". "],
+          start: [[0, 3], [0, 3]],
+          mark: [[1, 0], [0, 4]],
+          hint: "从休止格往上那步它听不见。你上上下下，它只往下走。"
+        },
+        // ↑→↑↑↓↑←↓↑↓↑
+        // ---------- 第十一章 节拍：拍子桥自己通、自己断 ----------
+        {
+          id: "b1",
+          ch: "beat",
+          name: "红灯停",
+          par: 4,
+          keys: [2, 1, -2],
+          echo: canon(1),
+          grid: [".", "o", ".", "."],
+          start: [[0, 3], [0, 3]],
+          mark: [[0, 2], [0, 0]],
+          hint: "桥拦你一拍，它正好追上来，两个人一起上桥。"
+        },
+        // ↑↑↑↓
+        {
+          id: "b2",
+          ch: "beat",
+          name: "来早了",
+          par: 4,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".  ", ".  ", "e.."],
+          start: [[0, 1], [0, 1]],
+          mark: [[0, 0], [2, 2]],
+          hint: "你去敲，桥断着；它晚一拍去，桥就通了。"
+        },
+        // ↓→→↑
+        {
+          id: "b3",
+          ch: "beat",
+          name: "撑一拍",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: [".  ", ".e.", "  ."],
+          start: [[0, 1], [0, 1]],
+          mark: [[0, 0], [2, 2]],
+          hint: "桥上有人就不会断。你在桥上多站一拍，等它上来。"
+        },
+        // →→↓←↑
+        {
+          id: "b4",
+          ch: "beat",
+          name: "过河拆桥",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [" . ", " o ", "...", " . ", " . "],
+          start: [[0, 2], [2, 2]],
+          mark: [[1, 4], [1, 0]],
+          hint: "先送它过桥到顶。它学你往下的那一拍，桥得正断着。"
+        },
+        // ←↑↑→↓↓
+        {
+          id: "b5",
+          ch: "beat",
+          name: "一路绿灯",
+          par: 8,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".p.", " q ", ".r."],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 2], [0, 2]],
+          hint: "三座桥轮着通。它踩准了头一座，后面两座就一路都通。"
+        },
+        // →↓←↓↓←↓→
+        {
+          id: "b6",
+          ch: "beat",
+          name: "音叉之十一",
+          par: 8,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: [". .", "pq.", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "你站在正中那座桥上，桥就不断。替它多撑一拍。"
+        },
+        // ↓→→←←↑→↑（2 种）
+        {
+          id: "b7",
+          ch: "beat",
+          name: "死胡同",
+          par: 12,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: ["..  ", " ..o", "..  "],
+          start: [[0, 0], [0, 0]],
+          mark: [[1, 1], [0, 2]],
+          hint: "尽头那座桥哪儿也不通，可它进去一趟，就和你错开了。"
+        },
+        // →↓→→←↑←↓→↓←←
+        // ---------- 第十二章 滑音：滑音格上停不住 ----------
+        {
+          id: "l1",
+          ch: "glide",
+          name: "一步到底",
+          par: 4,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [". .", "~ .", "~ .", ". ."],
+          start: [[0, 0], [2, 3]],
+          mark: [[0, 3], [2, 0]],
+          hint: "你一下就能滑到底，不用急。先想想它还要走几格。"
+        },
+        // ↑↑↑↓
+        {
+          id: "l2",
+          ch: "glide",
+          name: "急转弯",
+          par: 4,
+          keys: [1, 3, -3],
+          echo: canon(1),
+          grid: [". ", "~.", "~ ", "..", ". "],
+          start: [[1, 1], [0, 0]],
+          mark: [[1, 3], [0, 4]],
+          hint: "前面是墙，人就停在滑音格上，这时才能拐弯。"
+        },
+        // ↓←↓→
+        {
+          id: "l3",
+          ch: "glide",
+          name: "抄底",
+          par: 5,
+          keys: [1, 2, -7],
+          echo: canon(1),
+          grid: [" . ", ".~.", "...", " . "],
+          start: [[0, 1], [2, 1]],
+          mark: [[1, 0], [1, 3]],
+          hint: "从旁边踩上去，只会滑到对面。要去上面，就得从下面进。"
+        },
+        // ↓←↓→↑
+        {
+          id: "l4",
+          ch: "glide",
+          name: "龟兔赛跑",
+          par: 6,
+          keys: [2, 1, -7],
+          echo: slow(1),
+          grid: ["...", "~  ", "..."],
+          start: [[2, 0], [0, 2]],
+          mark: [[2, 2], [0, 0]],
+          hint: "它只要听见一次「上」就滑到顶。这一下得按在单数步。"
+        },
+        // ←←↓→↑→
+        {
+          id: "l5",
+          ch: "glide",
+          name: "它坐滑梯",
+          par: 7,
+          keys: [1, 2],
+          echo: inv(1),
+          grid: [" . ", " ~ ", "...", " . ", " . "],
+          start: [[0, 2], [0, 2]],
+          mark: [[1, 0], [2, 2]],
+          hint: "它往回滑只要一拍。就在这一拍，你往右撞一下墙，它接着就拐弯。"
+        },
+        // →↓↓↑→↑↑
+        {
+          id: "l6",
+          ch: "glide",
+          name: "音叉之十二",
+          par: 7,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: [". .", "a~1", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          note: "双框的桥又来了：有人踩着踏板，它反而断。",
+          hint: "刚踩过踏板，对面那座桥还断着，你就停在正中。"
+        },
+        // ↓→↓←↑→↑
+        {
+          id: "l7",
+          ch: "glide",
+          name: "进去坐坐",
+          par: 9,
+          keys: [1, 2],
+          echo: canon(1),
+          grid: ["...", ".~ ", "..."],
+          start: [[0, 0], [0, 2]],
+          mark: [[2, 2], [0, 0]],
+          hint: "正中那格，它横着进去停得住，竖着进去就滑过去。"
+        },
+        // ↑→→←↓→↑←→
+        // ---------- 第十三章 弓法：弓法格不能逆着箭头走 ----------
+        {
+          id: "w1",
+          ch: "bow",
+          name: "不许倒车",
+          par: 3,
+          keys: [1, 3, -3],
+          echo: canon(1),
+          grid: ["..>."],
+          start: [[1, 0], [0, 0]],
+          mark: [[3, 0], [0, 0]],
+          hint: "它会跟着你出来，得叫它退回去，又不能自己跟着退。"
+        },
+        // →←→
+        {
+          id: "w2",
+          ch: "bow",
+          name: "别跟来",
+          par: 4,
+          keys: [1, 3, -7],
+          echo: canon(1),
+          grid: [".  ", ".  ", ".. ", ".v."],
+          start: [[1, 2], [2, 3]],
+          mark: [[0, 0], [0, 3]],
+          hint: "它想跟你上楼，脚下箭头朝下，上不来。还得叫它接着往前走。"
+        },
+        // ←↑←↑
+        {
+          id: "w3",
+          ch: "bow",
+          name: "单行道",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".  ", "...", "^.v"],
+          start: [[2, 1], [0, 0]],
+          mark: [[2, 1], [0, 1]],
+          hint: "你得绕一圈才回得来。它也要绕一圈，你在拐角先替它按两下。"
+        },
+        // ↓→↓←↑→
+        {
+          id: "w4",
+          ch: "bow",
+          name: "拦它一下",
+          par: 7,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: ["a< ", ".. ", "..A", " . "],
+          start: [[0, 2], [0, 1]],
+          mark: [[1, 3], [0, 0]],
+          hint: "箭头拦它一下，它多踩一拍踏板；绕过去再回来就顺了。"
+        },
+        // ↑→↓→↑←↓
+        {
+          id: "w5",
+          ch: "bow",
+          name: "踱步",
+          par: 8,
+          keys: [1, 2],
+          echo: canon(1),
+          grid: [".  ", ".  ", "v  ", ".  ", "..."],
+          start: [[0, 0], [0, 1]],
+          mark: [[0, 0], [2, 4]],
+          hint: "你只在头两格里来回走，看看它退不退得回来。"
+        },
+        // ↓↑↓↑↓→→↑
+        {
+          id: "w6",
+          ch: "bow",
+          name: "音叉之十三",
+          par: 9,
+          keys: [2, 1],
+          echo: turn(2),
+          grid: [". .", "_v_", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          note: "休止格又来了：站在上面按的，它听不见。",
+          hint: "它只要走四步。你多按的那几下，都站在休止格上按，它就听不见。"
+        },
+        // →↓↑↓→←→→↑
+        {
+          id: "w7",
+          ch: "bow",
+          name: "电话亭",
+          par: 11,
+          keys: [1, 3],
+          echo: canon(1),
+          grid: [". ", ". ", ".>", ".."],
+          start: [[0, 0], [0, 3]],
+          mark: [[0, 3], [0, 0]],
+          hint: "站在弓法格上，左右和上面都走不动，正好替它按。"
+        },
+        // ↓↓→←↑↑↑↓←↑↓
+        // ---------- 第十四章 反复：两个记号格是通的 ----------
+        {
+          id: "d1",
+          ch: "segno",
+          name: "脚下有门",
+          par: 4,
+          keys: [3, 1],
+          echo: canon(1),
+          grid: [". ", "@ ", ".@"],
+          start: [[0, 0], [0, 2]],
+          mark: [[0, 2], [0, 0]],
+          hint: "你站在记号格上别走开。它一踩过来，就从上面那个出去。"
+        },
+        // ↓→↑←
+        {
+          id: "d2",
+          ch: "segno",
+          name: "去去就回",
+          par: 5,
+          keys: [1, 2],
+          echo: canon(1),
+          grid: [". . ", "@ @.", ". . "],
+          start: [[2, 0], [3, 1]],
+          mark: [[2, 0], [2, 2]],
+          hint: "记号格挡在路上，穿不过去。先陪它去对面，再一起回来。"
+        },
+        // ←↓↑↓↑
+        {
+          id: "d3",
+          ch: "segno",
+          name: "白走一步",
+          par: 6,
+          keys: [1, 2],
+          echo: canon(1),
+          grid: [".  ", ". .", ".@@"],
+          start: [[2, 1], [0, 0]],
+          mark: [[0, 0], [2, 1]],
+          hint: "两个记号格挨着：从这个走到那个，人还在原地。"
+        },
+        // ↓↓→←↑↑
+        {
+          id: "d4",
+          ch: "segno",
+          name: "地下通道",
+          par: 6,
+          keys: [1, 3],
+          echo: canon(1),
+          grid: [" a ", " @ ", ".A.", " @ ", " . "],
+          start: [[1, 4], [0, 2]],
+          mark: [[1, 4], [2, 2]],
+          hint: "两个记号格是条地道：你从桥底下钻到对面，替它踩住踏板。"
+        },
+        // ↑↑→→↓↓
+        {
+          id: "d5",
+          ch: "segno",
+          name: "换行",
+          par: 10,
+          keys: [3, 1, -2],
+          echo: canon(1),
+          grid: [".  ", "..@", "@..", "  ."],
+          start: [[0, 0], [2, 3]],
+          mark: [[2, 3], [0, 0]],
+          hint: "它一路往上就能到家。找个往上走不动的地方，替它往上按。"
+        },
+        // ↓→↑↑↑↑→→→↓
+        {
+          id: "d6",
+          ch: "segno",
+          name: "音叉之十四",
+          par: 6,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [". .", "@..", " @ "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "坑里的记号格通到左边。它想往左，就让它掉下去。"
+        },
+        // ↓←↓↑→↑
+        {
+          id: "d7",
+          ch: "segno",
+          name: "环岛",
+          par: 9,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".   ", "@1a@", ".   "],
+          start: [[0, 0], [0, 0]],
+          mark: [[0, 0], [0, 2]],
+          note: "加演。双框的桥又来了：有人踩着踏板，它反而断。",
+          hint: "往右走到头，又从左边出来。别急着回家，陪它多绕一圈。"
+        },
+        // ↓←→→→→↓→↑
+        // ---------- 第十五章 复对位：踩上换位格，你和它当场对调 ----------
+        {
+          id: "z1",
+          ch: "double",
+          name: "走错门",
+          par: 3,
+          keys: [3, 1, -2],
+          echo: canon(1),
+          grid: [". .", "x .", ".  ", ".  "],
+          start: [[0, 0], [2, 1]],
+          mark: [[2, 0], [0, 3]],
+          hint: "你的靶子在它那边，它的靶子在你这边，先换过来再说。"
+        },
+        // ↓↓↑
+        {
+          id: "z2",
+          ch: "double",
+          name: "来接我",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".  .", ". x.", ".  ."],
+          start: [[0, 0], [3, 2]],
+          mark: [[3, 0], [0, 2]],
+          hint: "你这边没有换位格，可它踩上去也算。"
+        },
+        // ↑←↓→↑
+        {
+          id: "z3",
+          ch: "double",
+          name: "挤一挤",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: [".x.", " . ", " . ", " . "],
+          start: [[0, 0], [2, 0]],
+          mark: [[1, 3], [2, 0]],
+          hint: "两个人同一拍踩上换位格，换了也等于没换。"
+        },
+        // ←→↓↓↓
+        {
+          id: "z4",
+          ch: "double",
+          name: "留个话",
+          par: 5,
+          keys: [2, 1],
+          echo: canon(2),
+          grid: ["  .", "  .", " x.", " . ", ".. "],
+          start: [[1, 3], [1, 4]],
+          mark: [[0, 4], [2, 0]],
+          hint: "它慢两拍：你踩换位格之前按的那一下，它换过去才走。"
+        },
+        // →↑↑↓←
+        {
+          id: "z5",
+          ch: "double",
+          name: "里应外合",
+          par: 8,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: ["x  ", ".  ", "A  ", ".a.", " . "],
+          start: [[1, 4], [0, 1]],
+          mark: [[1, 4], [2, 3]],
+          hint: "它踩上换位格的那一拍，你该站在哪儿？"
+        },
+        // ↑↑↓↓↓↑→↓
+        {
+          id: "z6",
+          ch: "double",
+          name: "音叉之十五",
+          par: 9,
+          keys: [2, 1],
+          echo: loop(1),
+          grid: [". .", ".x.", " x "],
+          start: [[0, 0], [2, 0]],
+          mark: [[2, 0], [0, 0]],
+          hint: "它只学你第 1 步。教会它往上，横着走就全靠换位格。"
+        },
+        // ↑↓→↓←↓←→↑
+        {
+          id: "z7",
+          ch: "double",
+          name: "回马枪",
+          par: 11,
+          keys: [2, 1],
+          echo: canon(1),
+          grid: ["..   ", " .x. ", "   .."],
+          start: [[0, 0], [0, 0]],
+          mark: [[4, 2], [0, 0]],
+          hint: "它回家要往左走，你得从右边踩上换位格。"
+        },
+        // →↓→←→↓→←↑←→
+        // 第三首终曲：棋盘是「反复」章的音叉。黄环是从前的你，蓝环是你的回声，三个人都要踩一回记号格
+        {
+          id: "coda3",
+          ch: "coda3",
+          name: "对位",
+          tape: "d6",
+          take: "DLDURU",
+          rule: "蓝环慢你 1 拍；黄环照从前的你走",
+          start: [[2, 0], [2, 1]],
+          mark: [[0, 1], [2, 1]],
+          echo: canon(1),
+          note: "最后一把音叉。黄环是从前的你，照着你解这张棋盘那次的走法走。",
+          spare: "最后一把音叉。黄环照着备好的一份走法走。",
+          hint: "你要停在左边的记号格上，得从坑里那个踩进去。"
+        }
+      ];
+      return { LEVELS };
+    })();
+    $m["course.js"] = (() => {
+      const { LEVELS } = $m["levels.js"];
+      const { compile, initial, step, won, key } = $m["core.js"];
+      const { solve } = $m["solve.js"];
+      const { store } = $m["store.js"];
+      const { GUIDED } = $m["guide.js"];
+      const VOLUMES = [
+        { no: "第一卷", name: "回声" },
+        { no: "第二卷", name: "变奏" },
+        { no: "第三卷", name: "记号" }
+      ];
+      const CHAPTERS = {
+        canon: { vol: 0, no: "第一章", name: "卡农", line: "刚才你先走，它慢一拍照着走。\n音乐里，这叫卡农。" },
+        inv: { vol: 0, no: "第二章", name: "倒影", line: "你往上，它往下。" },
+        crab: { vol: 0, no: "第三章", name: "逆行", line: "你走几步，它再把这几步倒着走回去。" },
+        fugue: { vol: 0, no: "第四章", name: "赋格", line: "又来了一个回声。" },
+        coda: { vol: 0, no: "终曲", name: "二重奏", line: "这一次，你是回声。" },
+        contra: { vol: 1, no: "第五章", name: "反行", line: "你往哪边走，它就往对面走。" },
+        turn: { vol: 1, no: "第六章", name: "转调", line: "你往上，它往右。\n它的方向，整个转了四分之一圈。" },
+        slow: { vol: 1, no: "第七章", name: "慢板", line: "你走两步，它才走一步。" },
+        quick: { vol: 1, no: "第八章", name: "快板", line: "你走一步，它一口气走两步。" },
+        ground: { vol: 1, no: "第九章", name: "固定低音", line: "你开头的几步，它学会了，\n就一直反复走下去。" },
+        coda2: { vol: 1, no: "第二卷终曲", name: "追上来", line: "这一次，你也是回声。" },
+        rest: { vol: 2, no: "第十章", name: "休止", line: "你站在休止格上，它就听不见。" },
+        beat: { vol: 2, no: "第十一章", name: "节拍", line: "桥跟着拍子，通一下，断一下。" },
+        glide: { vol: 2, no: "第十二章", name: "滑音", line: "踩上去就一直滑，\n滑到平地或者撞墙才停。" },
+        bow: { vol: 2, no: "第十三章", name: "弓法", line: "格子上画着箭头：\n能顺着走，不能逆着来。" },
+        segno: { vol: 2, no: "第十四章", name: "反复", line: "踩上一个记号格，\n人就从另一个出来。" },
+        double: { vol: 2, no: "第十五章", name: "复对位", line: "不管谁踩上换位格，\n你和它都当场对调。" },
+        coda3: { vol: 2, no: "第三卷终曲", name: "对位", line: "你、回声，和从前的你。" }
+      };
+      const NEED = 4;
+      const levelOf = (id) => LEVELS.find((l) => l.id === id);
+      const chapterOf = (l) => CHAPTERS[l.ch];
+      const isCoda = (ch) => ch.startsWith("coda");
+      const modeOf = (l) => {
+        var _a;
+        return (_a = { coda: "canon", coda2: "quick", coda3: "fugue" }[l.ch]) != null ? _a : l.ch;
+      };
+      const chaptersIn = (vol) => Object.keys(CHAPTERS).filter((ch) => CHAPTERS[ch].vol === vol && !isCoda(ch));
+      const codaOf = (vol) => LEVELS.find((l) => isCoda(l.ch) && CHAPTERS[l.ch].vol === vol);
+      const inVolume = (vol) => LEVELS.filter((l) => CHAPTERS[l.ch].vol === vol);
+      const numberOf = (l) => LEVELS.indexOf(l) + 1;
+      const two = (l) => String(numberOf(l)).padStart(2, "0");
+      const inChapter = (ch) => LEVELS.filter((l) => l.ch === ch);
+      const solved = (l) => !!store.data.solved[l.id];
+      const led = (l) => GUIDED.includes(l.id) && !solved(l);
+      const fork = (ch) => inChapter(ch).find((l) => l.name.startsWith("音叉"));
+      function isExtra(l) {
+        const all = inChapter(l.ch);
+        const at = all.indexOf(fork(l.ch));
+        return at >= 0 && all.indexOf(l) > at;
+      }
+      const encoreOf = (l) => l === fork(l.ch) && inChapter(l.ch).find((q) => isExtra(q) && !solved(q)) || null;
+      const PATHWAY = Object.keys(CHAPTERS).filter((ch) => !isCoda(ch));
+      const chapterNo = (ch) => PATHWAY.indexOf(ch) + 1;
+      function chapterOpen(ch) {
+        if (isCoda(ch)) {
+          const { vol } = CHAPTERS[ch];
+          return chaptersIn(vol).every((c) => solved(fork(c))) && solved(levelOf(codaOf(vol).tape));
+        }
+        const i = PATHWAY.indexOf(ch);
+        return i === 0 || chapterOpen(PATHWAY[i - 1]) && inChapter(PATHWAY[i - 1]).filter(solved).length >= NEED;
+      }
+      const unlocked = (l) => store.data.opts.all || solved(l) || chapterOpen(l.ch);
+      function lockOf(l) {
+        if (isCoda(l.ch)) {
+          const { name } = levelOf(l.tape);
+          return "这一卷各章的「音叉」".concat(name.startsWith("音叉") ? "" : "和「".concat(name, "」"), "都解开才开");
+        }
+        const c = PATHWAY.find((c2) => inChapter(c2).filter(solved).length < NEED);
+        return "先在「".concat(CHAPTERS[c].name, "」里再解开 ").concat(NEED - inChapter(c).filter(solved).length, " 关");
+      }
+      function nextAfter(l, again = false) {
+        var _a, _b, _c;
+        const beside = LEVELS[numberOf(l)];
+        if (again && beside && unlocked(beside)) return beside;
+        const free = LEVELS.filter((q) => q !== l && !solved(q) && unlocked(q));
+        const main = free.filter((q) => !isExtra(q));
+        const near = main.filter((q) => chapterOf(q).vol === chapterOf(l).vol);
+        const pool = (_a = [near, main, free].find((a) => a.length)) != null ? _a : [];
+        return (_c = (_b = pool.find((q) => numberOf(q) > numberOf(l))) != null ? _b : pool[0]) != null ? _c : null;
+      }
+      const LONGEST = 16;
+      function trim(C, path) {
+        const states = [initial(C)];
+        const out = [];
+        for (const u of path) {
+          const { S } = step(C, states.at(-1), u);
+          const back = states.findIndex((q) => key(C, q) === key(C, S));
+          if (back >= 0) {
+            states.length = back + 1;
+            out.length = back;
+          } else {
+            states.push(S);
+            out.push(u);
+          }
+        }
+        return out;
+      }
+      const swap = ([a, b]) => [b, a];
+      function stage(l, keys) {
+        const { grid, start, mark } = levelOf(l.tape);
+        const tape = { kind: "tape", keys };
+        if (!l.echo) return { ...l, grid, start: swap(start), mark: swap(mark), echo: [tape] };
+        return { ...l, grid, start: [...l.start, start[0]], mark: [...l.mark, mark[0]], echo: [...l.echo, tape] };
+      }
+      const parFor = (l, keys) => {
+        const C = compile(stage(l, keys));
+        return solve(C, initial(C)).len;
+      };
+      function idle(l, keys) {
+        const C = compile(stage(l, keys));
+        let S = initial(C);
+        while (S.t < keys.length && !won(C, S)) S = step(C, S, 0).S;
+        return won(C, S);
+      }
+      function recording(l) {
+        var _a, _b;
+        const kept = (_a = store.log(l.id)) == null ? void 0 : _a.tape;
+        if (kept) return kept;
+        const C = compile(levelOf(l.tape));
+        const mine = [store.firstPath(l.tape), store.path(l.tape)].filter(Boolean).map((path) => trim(C, path));
+        const fits = (path) => path.length <= LONGEST && !idle(l, path) && parFor(l, path) > 0;
+        return (_b = mine.find(fits)) != null ? _b : [...l.take].map((c) => "URDL".indexOf(c));
+      }
+      let dealt = null;
+      function deal(l) {
+        if (!l.tape) return { L: l, C: compile(l), skin: [0, 1, 2], rows: [0, 1, 2] };
+        const from = levelOf(l.tape);
+        const keys = recording(l);
+        const same = (p) => p && trim(compile(from), p).join("") === keys.join("");
+        const spare = keys.map((d) => "URDL"[d]).join("") === l.take && ![store.firstPath(l.tape), store.path(l.tape)].some(same);
+        const id = l.id + keys.join("") + spare;
+        if ((dealt == null ? void 0 : dealt.id) === id) return dealt;
+        const L = stage(l, keys);
+        if (spare) Object.assign(L, { lent: true, note: l.spare, rule: l.rule.replace("从前的你", "备好的走法") });
+        L.par = parFor(l, keys);
+        const duo = { skin: [1, 0], rows: [1, 0], origin: compile(from), late: from.echo[0].delay };
+        dealt = { id, L, C: compile(L), ...l.echo ? { skin: [0, 1, 2], rows: [0, 1, 2] } : duo };
+        return dealt;
+      }
+      const parOf = (l) => deal(l).L.par;
+      function checkSave() {
+        let fixed = false;
+        for (const l of LEVELS) {
+          if (!solved(l)) continue;
+          const { C } = deal(l);
+          const wins = (path) => {
+            let S = initial(C);
+            for (const u of path) S = step(C, S, u).S;
+            return won(C, S);
+          };
+          const kept = store.data.solved[l.id];
+          if (!wins(store.path(l.id))) delete store.data.solved[l.id];
+          else if (!wins(store.firstPath(l.id))) kept.a = kept.p;
+          else continue;
+          fixed = true;
+        }
+        if (fixed) store.save(true);
+      }
+      const TURNED = { v: "，上下反着走", both: "，方向全反", turn: "，方向右转" };
+      const how = (f) => {
+        var _a, _b;
+        if (f.kind === "crab") return "".concat(f.delay, " 拍一节，倒着走回去");
+        if (f.kind === "loop") return "学完你".concat(f.delay > 1 ? "前 ".concat(f.delay) : "第 1", " 步，就一直反复").concat((_a = TURNED[f.mirror]) != null ? _a : "");
+        return "慢 ".concat(f.delay, " 拍").concat(f.kind === "slow" ? "，两拍走一步" : f.stride > 1 ? "，一步走两格" : "").concat((_b = TURNED[f.mirror]) != null ? _b : "");
+      };
+      function ruleOf(l) {
+        if (l.rule) return l.rule;
+        const [f, g] = l.echo;
+        const say = (who, f2) => who + (f2.kind === "crab" ? " " : "") + how(f2);
+        if (g) return say("蓝环", f) + ([f, g].some((q) => q.mirror || q.kind !== "canon" || q.stride) ? "；" : "，") + say("黄环", g);
+        if (f.kind === "crab") return "".concat(f.delay, " 拍一节，回声把上一节倒着走回去");
+        if (f.kind === "loop") return "回声".concat(how(f));
+        const more = f.kind === "slow" ? "；只学你的单数步" : f.mirror === "turn" ? "；你往上，它往右" : "";
+        return "回声慢你".concat(how(f).slice(1)).concat(more);
+      }
+      const SIGN = {
+        rest: "你站在休止格上，它就听不见",
+        beat: "拍子桥自己通，自己断",
+        glide: "滑音格上，前面没墙就停不住",
+        bow: "弓法格不能逆着走",
+        segno: "两个记号格是通的",
+        double: "谁踩上换位格，你俩都对调"
+      };
+      const signOf = (l) => {
+        var _a;
+        return (_a = SIGN[l.ch]) != null ? _a : "";
+      };
+      const noteOf = (l) => {
+        var _a;
+        return (_a = l.note) != null ? _a : !isExtra(l) ? "" : l.easy ? "加演，跳过也行。" : "加演。难一点，跳过也行。";
+      };
+      return { VOLUMES, CHAPTERS, levelOf, chapterOf, isCoda, modeOf, chaptersIn, codaOf, inVolume, numberOf, two, inChapter, solved, led, isExtra, encoreOf, chapterNo, chapterOpen, unlocked, lockOf, nextAfter, trim, deal, parOf, checkSave, ruleOf, signOf, noteOf, LEVELS };
+    })();
     $m["music.js"] = (() => {
       const { trace } = $m["core.js"];
       const mod = (a, n) => (a % n + n) % n;
@@ -3063,6 +8197,32 @@ try {
           sus: [0, 11]
         }
       };
+      const like = (mode, bpm) => ({ ...MODES[mode], bpm });
+      const JUE = {
+        name: "角",
+        tonic: 64,
+        semis: [0, 3, 5, 8, 10],
+        bpm: 108,
+        gong: 8,
+        home: "Em",
+        land: [0, 1, 3],
+        pre: { Am: 2, F: 1.8, G: 1.6, Dm: 1.2, C: 0.6, Em: -3 },
+        end: [4, 7],
+        sus: [9, 7]
+      };
+      Object.assign(MODES, {
+        contra: JUE,
+        turn: like("fugue", 112),
+        slow: like("crab", 88),
+        quick: like("canon", 138),
+        ground: like("inv", 100),
+        rest: like("crab", 96),
+        beat: like("canon", 126),
+        glide: like("fugue", 106),
+        bow: like("inv", 116),
+        segno: { ...JUE, bpm: 118 },
+        double: like("canon", 120)
+      });
       const CHORDS = {
         C: { i: 0, b: 0, p: [4, 7, 2], fit: [3, 1, 3, 3, 1.5] },
         Dm: { i: 1, b: 2, p: [9, 0, 7], fit: [2, 3, 1, 1, 3] },
@@ -3336,1560 +8496,16 @@ try {
       }
       return { MODES, CHORDS, tuning, harmonise, pickChord, voicing, consonant, compose };
     })();
-    $m["letter.js"] = /* @__PURE__ */ (() => {
-      const poly = (x, p) => {
-        x.beginPath();
-        for (let i = 0; i < p.length; i += 2) i ? x.lineTo(p[i], p[i + 1]) : x.moveTo(p[i], p[i + 1]);
-        x.closePath();
-        x.fill();
-      };
-      const STROKES = {
-        a: [
-          // 又、亻
-          [4, 26, 50, 26, 50, 38, 4, 38],
-          [36, 38, 50, 38, 18, 94, 4, 94],
-          [5, 45, 19, 45, 47, 94, 33, 94],
-          [136, 6, 150, 6, 128, 44.3, 128, 46, 113, 46],
-          [128, 20, 140, 23, 140, 94, 128, 94]
-        ],
-        b: [
-          // 寸、立
-          [44, 26, 96, 26, 96, 38, 44, 38],
-          [72, 6, 84, 6, 84, 94, 72, 94],
-          [60, 82, 72, 82, 72, 94, 60, 94],
-          [150, 26, 210, 26, 210, 38, 150, 38],
-          [155, 45, 167, 45, 176, 76, 164, 76],
-          [193, 45, 205, 45, 196, 76, 184, 76],
-          [148, 82, 212, 82, 212, 94, 148, 94]
-        ]
-      };
-      const YOU = { x: 59, y: 62, r: 8 };
-      const ECHO = { x: 180, y: 11.5, r: 11.5, hole: 6.5 };
-      const letteringWidth = (size) => size * 2.12;
-      function lettering(x, X, Y, size, colA, colB, pieces = true) {
-        x.save();
-        x.translate(X, Y);
-        x.scale(size / 100, size / 100);
-        x.fillStyle = colA;
-        for (const p of STROKES.a) poly(x, p);
-        x.fillStyle = colB;
-        for (const p of STROKES.b) poly(x, p);
-        if (pieces) {
-          x.fillStyle = colA;
-          x.beginPath();
-          x.arc(YOU.x, YOU.y, YOU.r, 0, Math.PI * 2);
-          x.fill();
-          x.strokeStyle = colB;
-          x.lineWidth = ECHO.r - ECHO.hole;
-          x.beginPath();
-          x.arc(ECHO.x, ECHO.y, (ECHO.r + ECHO.hole) / 2, 0, Math.PI * 2);
-          x.stroke();
-        }
-        x.restore();
-      }
-      const T = 18;
-      const DIGITS = [
-        [
-          ["A", 30, 30, 21, 180, 360],
-          ["A", 30, 70, 21, 0, 180],
-          ["L", 9, 29.5, 9, 70.5],
-          ["L", 51, 29.5, 51, 70.5]
-        ],
-        [
-          ["L", 38, 0, 38, 100],
-          ["S", 30, 0, 10, 34.6]
-        ],
-        [
-          ["A", 30, 30, 21, 180, 400],
-          ["L", 47.4, 42, 9.5, 87.2],
-          ["L", 0, 91, 60, 91]
-        ],
-        [
-          ["A", 29, 28.5, 19.5, 190, 450],
-          ["A", 30, 70, 21, 270, 530]
-        ],
-        [
-          ["L", 44, 0, 44, 100],
-          ["L", 0, 72, 60, 72],
-          ["S", 34, 0, 9, 66]
-        ],
-        [
-          ["L", 9, 9, 55, 9],
-          ["L", 18, 0, 18, 52],
-          ["A", 29, 68.5, 22.5, 240, 520]
-        ],
-        [
-          ["A", 30, 70, 21, 0, 360],
-          ["S", 46.2, 0, 11.8, 59.5]
-        ],
-        [
-          ["L", 0, 9, 60, 9],
-          ["S", 50, 17, 24, 100]
-        ],
-        [
-          ["A", 30, 27.5, 18.5, 0, 360],
-          ["A", 30, 70, 21, 0, 360]
-        ],
-        [
-          ["A", 30, 30, 21, 0, 360],
-          ["S", 48.2, 40.5, 13.8, 100]
-        ]
-      ];
-      const STEP = 68;
-      const numeralWidth = (text, h) => (text.length * STEP - 8) * h / 100;
-      function numeral(x, text, X, Y, h, col) {
-        x.save();
-        x.translate(X, Y);
-        x.scale(h / 100, h / 100);
-        x.fillStyle = x.strokeStyle = col;
-        x.lineWidth = T;
-        x.lineCap = "butt";
-        for (const ch of text) {
-          for (const [k, a, b, c, d, e] of DIGITS[+ch]) {
-            if (k === "S") {
-              const w = T * Math.hypot(c - a, d - b) / Math.abs(d - b) / 2;
-              poly(x, [a - w, b, a + w, b, c + w, d, c - w, d]);
-              continue;
-            }
-            x.beginPath();
-            if (k === "L") {
-              x.moveTo(a, b);
-              x.lineTo(c, d);
-            } else x.arc(a, b, c, d * Math.PI / 180, e * Math.PI / 180);
-            x.stroke();
-          }
-          x.translate(STEP, 0);
-        }
-        x.restore();
-      }
-      return { YOU, ECHO, letteringWidth, lettering, numeralWidth, numeral };
-    })();
-    $m["poster.js"] = (() => {
-      const document = { createElement: $m["plat.js"].makeCanvas };
-      const Path2D = $m["plat.js"].Path;
-      const { ADD } = $m["plat.js"];
-      const { lettering, numeral, numeralWidth } = $m["letter.js"];
-      const TAU = Math.PI * 2;
-      const ink = (a, b = 0, c = 0) => "rgb(".concat(Math.round(a * 255), ",").concat(Math.round(b * 255), ",").concat(Math.round(c * 255), ")");
-      const PAPER = "#000";
-      function plate(w, h) {
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        const x = c.getContext("2d");
-        x.fillStyle = PAPER;
-        x.fillRect(0, 0, w, h);
-        x.globalCompositeOperation = ADD;
-        return [c, x];
-      }
-      const FIELDS = {
-        paper: {
-          f: [0, 0, 0],
-          s: [
-            [1, 0, 0],
-            [0, 0.45, 0],
-            [0, 0, 1]
-          ],
-          o: [1, 0.45, 0],
-          fg: "ink",
-          key: "paper"
-        },
-        blue: {
-          f: [0, 1, 0],
-          s: [
-            [1, 1, 0],
-            [0, 0.5, 0],
-            [0.4, 1, 0]
-          ],
-          o: [1, 1, 0],
-          no: [0, 0, 0],
-          cast: [0.75, 0, 0],
-          side: [0.92, 0.92, 0, 0.5],
-          line: [0, 0, 0],
-          fg: "paper",
-          key: "b"
-        },
-        red: {
-          f: [1, 0, 0],
-          s: [
-            [1, 1, 0],
-            [0.5, 0, 0],
-            [1, 0, 1]
-          ],
-          o: [1, 1, 0],
-          no: [1, 1, 0],
-          cast: [0, 0.72, 0],
-          side: [0.92, 0.92, 0, 0.5],
-          line: [0, 0, 0],
-          fg: "ink",
-          key: "a"
-        },
-        dark: {
-          f: [1, 1, 0],
-          hole: [0, 1, 0],
-          // 断着的桥透出来的底色。用深底的话，和旁边的踏板一个样
-          s: [
-            [1, 0, 0],
-            [0, 1, 0],
-            [0, 0, 1]
-          ],
-          o: [1, 1, 0],
-          no: [1, 0, 0],
-          cast: [0, 0, 0],
-          side: [0.62, 0.3, 0, 0.8],
-          line: [0, 0, 0],
-          fg: "paper",
-          key: "ink"
-        },
-        yellow: {
-          f: [0, 0, 1],
-          s: [
-            [1, 0, 0],
-            [0, 1, 0],
-            [0, 0, 0.5]
-          ],
-          o: [1, 1, 0],
-          no: [0, 1, 1],
-          cast: [0.25, 0.62, 0],
-          side: [0.95, 0.95, 0, 0.5],
-          line: [1, 1, 1],
-          fg: "ink",
-          key: "c"
-        },
-        night: {
-          f: [0, 0, 0],
-          s: [
-            [0.5, 0, 0],
-            [0, 0.5, 0],
-            [0, 0, 0]
-          ],
-          o: [0.5, 0.5, 0],
-          no: [0, 0, 1],
-          fg: "ink",
-          key: "paper"
-        }
-      };
-      const disc = (p, a, b, r) => {
-        p.moveTo(a + r, b);
-        p.arc(a, b, r, 0, TAU);
-      };
-      const band = (p, a, b, r, w, s = 0, e = TAU) => {
-        const R = r + w / 2;
-        const q = r - w / 2;
-        p.moveTo(a + R * Math.cos(s), b + R * Math.sin(s));
-        p.arc(a, b, R, s, e);
-        p.lineTo(a + q * Math.cos(e), b + q * Math.sin(e));
-        p.arc(a, b, q, e, s, true);
-        p.closePath();
-      };
-      const poly = (p, ...q) => {
-        q.forEach(([a, b], i) => i ? p.lineTo(a, b) : p.moveTo(a, b));
-        p.closePath();
-      };
-      const moon = (p, a, b, r, c, d, q) => {
-        const D = Math.hypot(c - a, d - b);
-        const t = Math.atan2(d - b, c - a);
-        const u = Math.acos((D * D + r * r - q * q) / (2 * D * r));
-        const v = Math.acos((D * D + q * q - r * r) / (2 * D * q));
-        p.moveTo(a + r * Math.cos(t + u), b + r * Math.sin(t + u));
-        p.arc(a, b, r, t + u, t - u + TAU);
-        p.arc(c, d, q, t + Math.PI + v, t + Math.PI - v, true);
-        p.closePath();
-      };
-      const arch = (p, a, b, r, w, leg) => {
-        const R = r + w / 2;
-        const q = r - w / 2;
-        p.moveTo(a - R, b + leg);
-        p.lineTo(a - R, b);
-        p.arc(a, b, R, W, TAU);
-        p.lineTo(a + R, b + leg);
-        p.lineTo(a + q, b + leg);
-        p.lineTo(a + q, b);
-        p.arc(a, b, q, TAU, W, true);
-        p.lineTo(a - q, b + leg);
-        p.closePath();
-      };
-      const [E, S, W, N] = [0, TAU / 4, TAU / 2, TAU * 3 / 4];
-      const ARCHES = [
-        [34, 5],
-        [50, 7.5],
-        [71, 11],
-        [99, 16]
-      ];
-      const TEMPLATES = {
-        canon: [
-          (n, a, b) => {
-            disc(a, 0, 12, 48);
-            for (let i = 1; i <= n; i++) band(b, 18 * i, 12 - 13 * i, 44, 8);
-          },
-          // 追圆：晚几拍就有几圈
-          (n, a, b) => ARCHES.forEach(([r, w]) => {
-            arch(a, 80, 53, r, w, 200);
-            arch(b, 80 - 12 * n, 53, r, w, 200);
-          })
-          // 晚进：同一排拱门，晚几拍错开几格
-        ],
-        inv: [
-          (n, a, b) => {
-            poly(a, [-44, 0], [8, -47], [8, 0]);
-            poly(b, [8, 0], [60, 0], [8, 47]);
-          },
-          // 对折
-          (n, a, b) => {
-            band(a, -14, 0, 20.5, 15, W, TAU);
-            disc2(a, 42, 0, 13, E, W);
-            band(b, 42, 0, 20.5, 15, E, W);
-            disc2(b, -14, 0, 13, W, TAU);
-          }
-          // S 弯
-        ],
-        crab: [
-          (n, a, b) => {
-            for (let i = 0; i < n; i++) {
-              band(a, 12.5, 2, 22 + 14 * i, 3 + 3 * i, S, N);
-              band(b, 15.5, 2, 22 + 14 * i, 3 + 3 * (n - 1 - i), -S, S);
-            }
-          },
-          // 合页：一小节几步就有几道
-          (n, a, b) => {
-            moon(a, 10, 2, 50, 28, -6, 44);
-            band(b, 34, 6, 46, 2);
-          }
-          // 月食
-        ],
-        fugue: [
-          (n, a, b, c) => {
-            disc(a, -8, 20, 34);
-            band(b, 12, 0, 52.5, 5);
-            disc(c, 22, -12, 42);
-          },
-          // 三个圆
-          (n, a, b, c) => {
-            a.rect(-7, -23, 32, 130);
-            b.rect(22, 1, 32, 130);
-            c.rect(-36, -47, 32, 160);
-          }
-          // 三次进门
-        ]
-      };
-      TEMPLATES.coda = TEMPLATES.canon;
-      function disc2(p, a, b, r, s, e) {
-        p.moveTo(a + r * Math.cos(s), b + r * Math.sin(s));
-        p.arc(a, b, r, s, e);
-        p.closePath();
-      }
-      function art(x, { ch, alt = 0, n = 2, field = "paper", cx, cy, unit, aside = null }) {
-        const F = FIELDS[field];
-        const P = [new Path2D(), new Path2D(), new Path2D()];
-        const three = ch === "fugue";
-        TEMPLATES[ch][alt % 2](n, ...P);
-        x.save();
-        x.globalCompositeOperation = "source-over";
-        x.translate(cx, cy);
-        x.scale(unit, unit);
-        if (aside && TEMPLATES[ch] === TEMPLATES.canon && alt % 2) x.translate(...aside);
-        for (const i of three ? [2, 0, 1] : [0, 1]) {
-          x.fillStyle = ink(...F.s[i]);
-          P[i].on(x).fill();
-        }
-        P[0].on(x).clip();
-        x.fillStyle = ink(...F.o);
-        P[1].on(x).fill();
-        x.restore();
-      }
-      function background(w, h, { field, night, plain = false, number, ...o }) {
-        const [c, x] = plate(w, h);
-        const key = night ? "night" : field;
-        const F = FIELDS[key];
-        x.globalCompositeOperation = "source-over";
-        x.fillStyle = ink(...F.f);
-        x.fillRect(0, 0, w, h);
-        if (!plain) art(x, { ...o, field: key });
-        if (number) numeral(x, number.text, number.x, number.y, number.h, ink(...F.no));
-        return c;
-      }
-      const PICTURE = 88;
-      const CENTRE = [50, 56];
-      const WIDTH = [0.16, 0.09, 0.42];
-      const GOAL = [0.26, 0.37, 0.47];
-      const dirOf = [
-        [0, -1],
-        [1, 0],
-        [0, 1],
-        [-1, 0]
-      ];
-      function sheet(w, p, bare = false) {
-        var _a, _b, _c, _d, _e;
-        const { C, beats, look, skin } = p;
-        const night = look.night;
-        const V = C.start.length;
-        const [c, x] = plate(w, Math.round(w * 1.4));
-        x.scale(w / 100, w / 100);
-        x.lineCap = "round";
-        x.lineJoin = "round";
-        const INK = [ink(1), ink(0, 1), ink(0, 0, 1)];
-        const K = INK[1];
-        const order = V > 2 ? [2, 0, 1] : [0, 1];
-        const solid = () => {
-          x.globalCompositeOperation = "source-over";
-        };
-        const add = () => {
-          x.globalCompositeOperation = ADD;
-        };
-        art(x, {
-          ch: p.l.ch,
-          alt: p.alt,
-          n: p.delay,
-          field: night ? "night" : "paper",
-          cx: CENTRE[0],
-          cy: CENTRE[1],
-          unit: 1
-        });
-        solid();
-        x.fillStyle = PAPER;
-        x.fillRect(0, PICTURE, 100, 60);
-        const xs = C.cells.map((q) => q.x);
-        const ys = C.cells.map((q) => q.y);
-        const cw = Math.max(...xs) + 1;
-        const ch = Math.max(...ys) + 1;
-        const s = Math.min(64 / cw, 50 / ch, 14);
-        const ox = CENTRE[0] - cw * s / 2;
-        const oy = CENTRE[1] - ch * s / 2;
-        const at = (i) => [ox + (C.cells[i].x + 0.5) * s, oy + (C.cells[i].y + 0.5) * s];
-        for (const q of C.cells) x.fillRect(ox + q.x * s - 0.9, oy + q.y * s - 0.9, s + 1.8, s + 1.8);
-        x.fillStyle = ink(0, night ? 0.2 : 0.1);
-        for (const q of C.cells) x.fillRect(ox + q.x * s + 0.3, oy + q.y * s + 0.3, s - 0.6, s - 0.6);
-        if ((_a = p.log) == null ? void 0 : _a.pause) {
-          const [t, sec] = p.log.pause;
-          const [X, Y] = at(((_c = (_b = beats[t]) == null ? void 0 : _b.before) != null ? _c : beats[0].before).pos[0]);
-          const r = s * Math.min(0.62, 0.2 + 0.09 * Math.log2(sec));
-          x.fillStyle = ink(0.34, night ? 0 : 0.1);
-          x.beginPath();
-          for (let i = 0; i <= 40; i++) {
-            const a = i / 40 * TAU;
-            const q = r * (1 + 0.13 * Math.sin(a * 3 + t) + 0.08 * Math.sin(a * 7 + sec));
-            x.lineTo(X + q * Math.cos(a), Y + q * Math.sin(a));
-          }
-          x.fill();
-        }
-        add();
-        for (const e of (_e = (_d = p.log) == null ? void 0 : _d.tried) != null ? _e : []) {
-          const v = Math.floor(e / 1e4);
-          const a = Math.floor(e % 1e4 / 100);
-          const b = e % 100;
-          if (v >= V || a >= C.n || b >= C.n) continue;
-          x.strokeStyle = INK[skin[v]];
-          x.lineWidth = s * 0.028;
-          const o = (v - 0.5) * s * 0.34;
-          x.beginPath();
-          x.moveTo(at(a)[0] + o, at(a)[1] + o);
-          x.lineTo(at(b)[0] + o, at(b)[1] + o);
-          x.stroke();
-        }
-        for (const k of order) {
-          const v = skin.indexOf(k);
-          const wd = WIDTH[k] * s;
-          const r = GOAL[k] * s;
-          x.strokeStyle = x.fillStyle = INK[k];
-          x.lineWidth = wd;
-          x.beginPath();
-          x.moveTo(...at(C.start[v]));
-          for (const b of beats) {
-            const a = b.act[v];
-            if (a.d >= 0 && !a.bump) x.lineTo(...at(a.to));
-          }
-          x.stroke();
-          for (const b of beats) {
-            const a = b.act[v];
-            if (a.d < 0 || !a.bump) continue;
-            const [X, Y] = at(a.to);
-            const [dx, dy] = dirOf[a.d];
-            const e = a.to === C.mark[v] ? Math.max(s * 0.36, r + s * 0.07) : s * 0.36;
-            const h = wd / 2 + s * 0.11;
-            x.lineWidth = wd;
-            x.beginPath();
-            x.moveTo(X, Y);
-            x.lineTo(X + dx * (e - wd / 2), Y + dy * (e - wd / 2));
-            x.stroke();
-            x.lineCap = "butt";
-            x.lineWidth = s * 0.08;
-            x.beginPath();
-            x.moveTo(X + dx * e - dy * h, Y + dy * e - dx * h);
-            x.lineTo(X + dx * e + dy * h, Y + dy * e + dx * h);
-            x.stroke();
-            x.lineCap = "round";
-          }
-          piece(x, k, ...at(C.mark[v]), r, INK, s * 0.05);
-        }
-        notation(x, p, INK, K);
-        numeral(x, String(p.no).padStart(2, "0"), 5, 5, 22, ink(1, 1));
-        solid();
-        if (bare) return c;
-        lettering(x, 5, 122.4, 7.4, INK[0], INK[1]);
-        [ink(1), ink(0, 1), ink(1, 1), ...V > 2 ? [ink(0, 0, 1)] : []].reverse().forEach((q, i) => {
-          x.fillStyle = q;
-          x.fillRect(91.8 - i * 3.2, 126.6, 3.2, 3.2);
-        });
-        return c;
-      }
-      function piece(x, k, X, Y, r, INK, edge) {
-        if (!k) {
-          x.beginPath();
-          x.arc(X, Y, r, 0, TAU);
-          x.fill();
-          return;
-        }
-        const h = r * (k === 1 ? 0.57 : 0.68);
-        x.strokeStyle = INK[k];
-        x.lineWidth = r - h;
-        x.beginPath();
-        x.arc(X, Y, (r + h) / 2, 0, TAU);
-        x.stroke();
-        if (k === 2) {
-          x.strokeStyle = INK[1];
-          x.lineWidth = edge;
-          for (const q of [r, h]) {
-            x.beginPath();
-            x.arc(X, Y, q - edge / 2, 0, TAU);
-            x.stroke();
-          }
-        }
-      }
-      function notation(x, { C, beats, score, skin, rows }, INK, K) {
-        var _a;
-        const T = beats.length;
-        const V = C.start.length;
-        const base = V === 2 ? [96, 113] : [94.5, 104.5, 115];
-        const amp = V === 2 ? 7 : 4.6;
-        const X = (t) => 7 + 86 * (t + 0.5) / T;
-        const scale = Math.min(1, 86 / T / 5.2);
-        const by = new Map(score.notes.map((q) => [q.beat * 9 + q.who, q]));
-        const span = C.start.map((_, v) => {
-          const m = score.notes.filter((q) => q.who === v).map((q) => q.midi);
-          return [Math.min(...m), Math.max(...m)];
-        });
-        const Y = (q) => {
-          const [lo, hi] = span[q.who];
-          return base[rows[q.who]] - amp * ((q.midi - lo) / Math.max(1, hi - lo) - 0.5);
-        };
-        x.globalCompositeOperation = "source-over";
-        x.strokeStyle = K;
-        x.lineWidth = 0.5 * scale;
-        for (const q of score.notes) {
-          if (!q.who || q.src < 0) continue;
-          const from = q.who === 2 && by.get((q.src + ((_a = C.voices[0].delay) != null ? _a : 0)) * 9 + 1) || by.get(q.src * 9);
-          if (!from) continue;
-          x.beginPath();
-          x.moveTo(X(from.beat), Y(from));
-          x.lineTo(X(q.beat), Y(q));
-          x.stroke();
-        }
-        const size = (q) => [1.7, 2.4, 2.9][skin[q.who]] * scale;
-        x.fillStyle = PAPER;
-        for (const q of score.notes) {
-          x.beginPath();
-          x.arc(X(q.beat), Y(q), size(q) + 0.7 * scale, 0, TAU);
-          x.fill();
-        }
-        for (const q of score.notes) {
-          const k = skin[q.who];
-          const r = size(q);
-          const a = X(q.beat);
-          const b = Y(q);
-          x.fillStyle = x.strokeStyle = INK[k];
-          if (q.bump) knock(x, a, b, dirOf[beats[q.beat].act[q.who].d], 1.9 * scale, k === 2 ? INK[1] : INK[k]);
-          else piece(x, k, a, b, r, INK, 0.3 * scale);
-        }
-      }
-      function knock(x, a, b, [dx, dy], z, color) {
-        x.save();
-        x.translate(a, b);
-        x.rotate(Math.atan2(dy, dx));
-        x.fillStyle = color;
-        x.beginPath();
-        x.moveTo(z * 0.45, 0);
-        x.lineTo(-z * 0.75, -z * 0.78);
-        x.lineTo(-z * 0.75, z * 0.78);
-        x.closePath();
-        x.fill();
-        x.fillRect(z * 0.5, -z * 0.85, z * 0.34, z * 1.7);
-        x.restore();
-      }
-      function caption(canvas, p) {
-        const x = canvas.getContext("2d");
-        const k = canvas.width / 100;
-        const F = "sans-serif";
-        const { css } = p.look;
-        const left = 27 * k;
-        x.fillStyle = css.b;
-        x.textBaseline = "alphabetic";
-        x.font = "bold ".concat(5.2 * k, "px ").concat(F);
-        x.fillText(p.l.name, left, 127 * k);
-        x.font = "".concat(2.9 * k, "px ").concat(F);
-        x.fillText(p.text.what, left, 131.9 * k);
-        let at = left;
-        if (p.text.gift) {
-          x.fillText(p.text.gift, at, 136.1 * k);
-          at += x.measureText(p.text.gift).width + 2.6 * k;
-        }
-        if (!p.text.pause) return;
-        x.fillText(p.text.pause, at + 3 * k, 136.1 * k, 92 * k - at);
-        x.fillStyle = css.a;
-        x.globalAlpha = 0.45;
-        x.beginPath();
-        x.arc(at + 1.2 * k, 135.1 * k, 1.2 * k, 0, TAU);
-        x.fill();
-        x.globalAlpha = 1;
-      }
-      const beatAt = (t, T) => (7 + 86 * (t + 0.5) / T) / 100;
-      function coverSheet(w, no, done, three) {
-        const [c, x] = plate(w, Math.round(w * 1.4));
-        const h = 102;
-        const d = (1 - done) * 7.5;
-        x.scale(w / 100, w / 100);
-        const X = (100 - numeralWidth(String(no), h)) / 2;
-        const put = (I, a, b) => numeral(x, String(no), X + a * d, 11 + b * d, h, I);
-        put(ink(1), 0.62, -0.5);
-        put(ink(0, 1), -0.62, 0.5);
-        if (three) put(ink(0, 0, 1), -0.9, -0.75);
-        return c;
-      }
-      function blankSheet(w, no, open) {
-        const [c, x] = plate(w, Math.round(w * 1.4));
-        x.scale(w / 100, w / 100);
-        x.strokeStyle = ink(0, 0.62);
-        x.lineWidth = Math.max(0.5, 110 / w);
-        for (const [a, b] of [
-          [4, 4],
-          [96, 4],
-          [4, 136],
-          [96, 136]
-        ]) {
-          const u = a < 50 ? 5 : -5;
-          const v = b < 70 ? 5 : -5;
-          x.beginPath();
-          x.moveTo(a + u, b);
-          x.lineTo(a, b);
-          x.lineTo(a, b + v);
-          x.stroke();
-        }
-        if (open) numeral(x, String(no).padStart(2, "0"), 9, 9, 30, ink(0, 1));
-        return c;
-      }
-      return { ink, plate, FIELDS, background, sheet, caption, beatAt, coverSheet, blankSheet };
-    })();
-    $m["looks.js"] = (() => {
-      const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
-      const over = (a, b) => "#" + [1, 3, 5].map(
-        (i) => Math.round(parseInt(a.slice(i, i + 2), 16) * parseInt(b.slice(i, i + 2), 16) / 255).toString(16).padStart(2, "0")
-      ).join("");
-      const look = (o) => ({
-        dot: 5.2,
-        ...o,
-        // 深色不是单独的墨，是两块版叠印出来的；黑纸上没有这种深色，字用白墨
-        css: { paper: o.paper, a: o.a, b: o.b, c: o.c, ink: o.night ? o.c : over(o.a, o.b) },
-        paper: hex(o.paper),
-        inks: [hex(o.a), hex(o.b), hex(o.c)]
-      });
-      const LOOKS = {
-        canon: look({
-          paper: "#f4f7f9",
-          a: "#ff4655",
-          b: "#1b45d6",
-          c: "#ffd21f",
-          cast: [0, 0.46, 0],
-          castTop: [0, 0.52, 0]
-        }),
-        inv: look({ paper: "#e9e4ff", a: "#ff5b1a", b: "#00666b", c: "#ffd21f", cast: [0, 0.46, 0], castTop: [0, 0.52, 0] }),
-        crab: look({
-          paper: "#14121c",
-          a: "#ff4f78",
-          b: "#12a0b4",
-          c: "#eceef2",
-          night: true,
-          cast: [0, 0, 0],
-          castTop: [0.18, 0.5, 0]
-        }),
-        fugue: look({
-          paper: "#ffffff",
-          a: "#ff2d80",
-          b: "#0c4cf0",
-          c: "#ffe000",
-          cast: [0.1, 0.46, 0],
-          castTop: [0.05, 0.5, 0]
-        })
-      };
-      LOOKS.coda = LOOKS.canon;
-      return { LOOKS };
-    })();
-    $m["levels.js"] = (() => {
-      const canon = (...late) => late.map((delay) => ({ kind: "canon", delay }));
-      const inv = (delay) => [{ kind: "canon", delay, mirror: "v" }];
-      const crab = (delay) => [{ kind: "crab", delay, mirror: "both" }];
-      const LEVELS = [
-        // ---------- 第一章 卡农：它晚几拍，照你按的键走一遍 ----------
-        {
-          id: "c1",
-          ch: "canon",
-          name: "慢一拍",
-          par: 3,
-          keys: [1, 2, -3],
-          echo: canon(1),
-          grid: ["...", "   ", "..."],
-          start: [[0, 0], [0, 2]],
-          mark: [[1, 0], [2, 2]],
-          hint: "你先到了也别停。再往前走一步，看回声走到哪儿。"
-        },
-        // →→←
-        {
-          id: "c2",
-          ch: "canon",
-          name: "隔墙",
-          par: 5,
-          keys: [2, 1],
-          echo: canon(1),
-          grid: ["   ..", ". .. ", ". .  "],
-          start: [[0, 2], [2, 2]],
-          mark: [[0, 2], [4, 0]],
-          hint: "它要往哪走，你就往哪按。前面是墙也照按：人不动，它照样走。"
-        },
-        // ↑→↑→↓
-        {
-          id: "c3",
-          ch: "canon",
-          name: "放它进来",
-          par: 6,
-          keys: [2, 1],
-          echo: canon(1),
-          grid: [".  ", "A.a", " . "],
-          start: [[1, 2], [0, 0]],
-          mark: [[1, 2], [1, 1]],
-          tags: [[[2, 1], "踏板"], [[0, 1], "桥"]],
-          hint: "它要先往下，再往右。这两下你站在踏板上按：撞着墙，人不动。"
-        },
-        // ↑→↓→←↓
-        {
-          id: "c4",
-          ch: "canon",
-          name: "送行",
-          par: 6,
-          keys: [2, 1],
-          echo: canon(2),
-          grid: ["a.A..", "    ."],
-          start: [[0, 0], [0, 0]],
-          mark: [[4, 1], [0, 0]],
-          note: "回声这次慢两拍。它要走的路也不画了，你自己看。",
-          hint: "门关了也能敲，它在里面听得见。"
-        },
-        // →→→←→↓
-        {
-          id: "c5",
-          ch: "canon",
-          name: "敲门",
-          par: 7,
-          keys: [1, 2, -2],
-          echo: canon(2),
-          grid: [".  ", ".A ", "a.."],
-          start: [[0, 0], [0, 0]],
-          mark: [[0, 0], [2, 2]],
-          hint: "路过那座桥的时候，敲一下试试。"
-        },
-        // ↓→↓→↑←↑
-        {
-          id: "c6",
-          ch: "canon",
-          name: "音叉",
-          par: 8,
-          keys: [2, 1],
-          echo: canon(2),
-          grid: [". .", "...", " . "],
-          start: [[0, 0], [2, 0]],
-          mark: [[2, 0], [0, 0]],
-          hint: "三岔口下面那格不是死路。"
-        },
-        // ↓→↓←←↑→↑
-        {
-          id: "c7",
-          ch: "canon",
-          name: "左边那间",
-          par: 11,
-          keys: [2, 1],
-          echo: canon(2),
-          grid: [" A ", "...", " . ", " a ", " . "],
-          start: [[1, 4], [1, 4]],
-          mark: [[1, 4], [0, 1]],
-          hint: "从右边回来也要按一次左，留给它用。"
-        },
-        // ↑↑↑↑↓→↑←↓↓↓
-        // ---------- 第二章 倒影：上下反着走 ----------
-        {
-          id: "i1",
-          ch: "inv",
-          name: "分头走",
-          par: 4,
-          keys: [1, 2],
-          echo: inv(1),
-          grid: ["...", ". .", "..."],
-          start: [[0, 1], [0, 1]],
-          mark: [[2, 0], [2, 2]],
-          hint: "你走上面那条，看它走哪条。"
-        },
-        // ↑→→↑（2 种）
-        {
-          id: "i2",
-          ch: "inv",
-          name: "锁着的门",
-          par: 5,
-          keys: [2, 1],
-          echo: inv(1),
-          grid: ["A.", ". ", ". ", "a."],
-          start: [[0, 1], [0, 1]],
-          mark: [[1, 0], [1, 3]],
-          hint: "这块踏板该由谁去踩？"
-        },
-        // ↑↑→↑→
-        {
-          id: "i3",
-          ch: "inv",
-          name: "都上楼",
-          par: 4,
-          keys: [2, 1],
-          echo: inv(1),
-          grid: ["...", " . "],
-          start: [[1, 1], [1, 1]],
-          mark: [[0, 0], [2, 0]],
-          hint: "它上楼的时候，你往哪边按？"
-        },
-        // ↓→↑←
-        {
-          id: "i4",
-          ch: "inv",
-          name: "踩着就断",
-          par: 4,
-          keys: [2, 1],
-          echo: inv(1),
-          grid: [".", "a", ".", "1", "."],
-          start: [[0, 2], [0, 2]],
-          mark: [[0, 1], [0, 4]],
-          note: "双框的桥反过来：有人踩着踏板，它就断。",
-          learn: ["双框的桥", "反过来：有人踩着踏板，它就断。"],
-          hint: "你踩在踏板上，它的桥就没了。先走开一点。"
-        },
-        // ↑↑↑↓
-        {
-          id: "i5",
-          ch: "inv",
-          name: "缺个角",
-          par: 7,
-          keys: [2, 1],
-          echo: inv(1),
-          grid: ["..1", "a ."],
-          start: [[0, 1], [0, 1]],
-          mark: [[0, 1], [2, 1]],
-          hint: "看看谁站在踏板上，桥是什么样。"
-        },
-        // ↓→↑→↑←↓
-        {
-          id: "i6",
-          ch: "inv",
-          name: "音叉",
-          par: 7,
-          keys: [2, 1],
-          echo: inv(1),
-          grid: [". .", "...", " . "],
-          start: [[0, 0], [2, 0]],
-          mark: [[2, 0], [0, 0]],
-          hint: "先别急着走，送它一程。"
-        },
-        // ↑←←↓→→↑
-        {
-          id: "i7",
-          ch: "inv",
-          name: "小坑",
-          par: 10,
-          keys: [1, 2],
-          echo: inv(2),
-          grid: ["...a", " A  "],
-          start: [[0, 0], [0, 0]],
-          mark: [[0, 0], [3, 0]],
-          hint: "那座桥不通向哪里，但站在里面能撞墙。"
-        },
-        // →→→←←↓→→↑←
-        // ---------- 第三章 逆行：把你上一小节倒着走回去 ----------
-        {
-          id: "r1",
-          ch: "crab",
-          name: "脚印",
-          par: 4,
-          keys: [1, 3],
-          echo: crab(2),
-          grid: [". ", ". ", "..", " ."],
-          start: [[1, 3], [0, 2]],
-          mark: [[0, 0], [1, 3]],
-          hint: "往前走就行。看看它走的是哪条路。"
-        },
-        // ↑←↑↑
-        {
-          id: "r2",
-          ch: "crab",
-          name: "台阶",
-          par: 5,
-          keys: [1, 3, -3],
-          echo: crab(2),
-          grid: [". .. ", ".  ..", ".    ", ".    "],
-          start: [[0, 0], [4, 1]],
-          mark: [[0, 3], [2, 0]],
-          hint: "一节两下，它先走你后按的那一下。"
-        },
-        // ↓→↓→↓
-        {
-          id: "r3",
-          ch: "crab",
-          name: "出门回家",
-          par: 5,
-          keys: [1, 3],
-          echo: crab(2),
-          grid: [". ", ". ", ". ", ". ", ".."],
-          start: [[0, 2], [0, 2]],
-          mark: [[0, 2], [1, 4]],
-          hint: "它拐弯的那一下，要按在一节的最后。"
-        },
-        // ↑↑↓←↓
-        {
-          id: "r4",
-          ch: "crab",
-          name: "一进一出",
-          par: 8,
-          keys: [2, 1],
-          echo: crab(2),
-          grid: ["..   ", " A..a", "..   "],
-          start: [[0, 0], [4, 1]],
-          mark: [[2, 1], [0, 2]],
-          hint: "它过了桥先往下拐。这一下你什么时候按？"
-        },
-        // →↓→→→↑←←
-        {
-          id: "r5",
-          ch: "crab",
-          name: "擦肩",
-          par: 8,
-          keys: [3, 1],
-          echo: crab(3),
-          grid: [".    ", "A...a", ".    "],
-          start: [[2, 1], [0, 0]],
-          mark: [[0, 2], [2, 1]],
-          hint: "一节的最后一下，它马上就走。那时你还踩着踏板。"
-        },
-        // →→↑←←←←↓
-        {
-          id: "r6",
-          ch: "crab",
-          name: "音叉",
-          par: 6,
-          keys: [2, 1],
-          echo: crab(2),
-          grid: [". .", "...", " . "],
-          start: [[0, 0], [2, 0]],
-          mark: [[2, 0], [0, 0]],
-          hint: "出发之前，先替它按好头两步。"
-        },
-        // →↑↓→→↑
-        {
-          id: "r7",
-          ch: "crab",
-          name: "井",
-          par: 10,
-          keys: [2, 1],
-          echo: crab(2),
-          grid: ["...", " A ", " . ", " . ", " a "],
-          start: [[0, 0], [1, 4]],
-          mark: [[1, 0], [2, 0]],
-          hint: "桥上站着人，桥就不会收。"
-        },
-        // ↓→↓↑↓↓←↓↑↑
-        // ---------- 第四章 赋格：两个回声 ----------
-        {
-          id: "f1",
-          ch: "fugue",
-          name: "靠拢",
-          par: 4,
-          keys: [2, 1, -5, 2],
-          echo: canon(1, 2),
-          grid: [".", ".", ".", ".", "."],
-          start: [[0, 0], [0, 4], [0, 3]],
-          mark: [[0, 1], [0, 2], [0, 3]],
-          hint: "你一步就能到，难的是最底下那个蓝环。"
-        },
-        // ↓↑↑↓
-        {
-          id: "f2",
-          ch: "fugue",
-          name: "排队过桥",
-          par: 7,
-          keys: [3, 1, -2, 2],
-          echo: canon(1, 2),
-          grid: [".   ", "a   ", ".A  ", " .a."],
-          start: [[0, 2], [0, 1], [0, 0]],
-          mark: [[1, 3], [3, 3], [2, 3]],
-          hint: "看看谁要去最里面，就让谁先过桥。"
-        },
-        // ↓↓→↓→→↓
-        {
-          id: "f3",
-          ch: "fugue",
-          name: "挪挪脚",
-          par: 7,
-          keys: [1, 3, -2, 3],
-          echo: canon(1, 2),
-          grid: [".  ", "1.a", ".  "],
-          start: [[2, 1], [1, 1], [0, 0]],
-          mark: [[2, 1], [0, 0], [1, 1]],
-          hint: "有人踩着踏板，双框的桥就断着。"
-        },
-        // ←↓←→↑↑→
-        {
-          id: "f4",
-          ch: "fugue",
-          name: "四格三人",
-          par: 6,
-          keys: [3, 1, -7, 2],
-          echo: canon(1, 2),
-          grid: ["a.", ".A"],
-          start: [[1, 0], [0, 0], [0, 1]],
-          mark: [[0, 0], [0, 1], [1, 0]],
-          hint: "「右」撞了桥也没白按，想想谁会听到。"
-        },
-        // ↓←→↑↓↑
-        {
-          id: "f5",
-          ch: "fugue",
-          name: "接力",
-          par: 9,
-          keys: [1, 3, -5, 3],
-          echo: canon(1, 2),
-          grid: [" a ", "...", " A ", " . "],
-          start: [[0, 1], [1, 1], [1, 3]],
-          mark: [[1, 1], [1, 3], [0, 1]],
-          hint: "蓝环要过桥，得有人替它踩。那个人又怎么过来？"
-        },
-        // →↑↑↑←↓←↓→
-        {
-          id: "f6",
-          ch: "fugue",
-          name: "音叉",
-          par: 9,
-          keys: [2, 1],
-          echo: [...inv(1), ...crab(2)],
-          grid: [". .", "...", " . "],
-          start: [[0, 0], [2, 0], [1, 2]],
-          mark: [[2, 0], [1, 2], [0, 0]],
-          hint: "蓝环要走「下、左、下」，轮到你按就是「上、左、上」。"
-        },
-        // ↓→↑→←↓↑→↑
-        {
-          id: "f7",
-          ch: "fugue",
-          name: "会车",
-          par: 9,
-          keys: [2, 1, -3, 5],
-          echo: [...canon(1), ...inv(2)],
-          grid: [".....", "  .  "],
-          start: [[1, 0], [3, 0], [4, 0]],
-          mark: [[3, 0], [4, 0], [1, 0]],
-          hint: "按「下」的时候，他们两个只有一个会掉进坑里。"
-        },
-        // ←↓←←←↑→→→
-        // ---------- 终曲 ----------
-        // 棋盘就是「送行」。回声是玩家当时按下的键，你站到回声的位置上。take = 没有录音时用的那一卷
-        {
-          id: "end",
-          ch: "coda",
-          name: "二重奏",
-          tape: "c4",
-          take: "RRRLRD",
-          rule: "它照从前的你走",
-          note: "这回你是环。圆顶是从前的你，照着你解「送行」那次的走法走。",
-          hint: "它要过桥的时候，你得踩着踏板。最后你还得站回踏板上。"
-        }
-      ];
-      return { LEVELS };
-    })();
-    $m["solve.js"] = (() => {
-      const { readIndex, oldest, phase } = $m["core.js"];
-      function solve(C, S0, { maxDepth = 60, maxStates = 3e6 } = {}) {
-        var _a;
-        const voices = C.voices;
-        const V = C.start.length;
-        const n = C.n;
-        const crab = voices.length === 1 && voices[0].kind === "crab" ? voices[0] : null;
-        const pack = (p2) => {
-          let k = 0;
-          for (let v = 0; v < V; v++) k = k * n + p2[v];
-          return k;
-        };
-        const goal = pack(C.mark);
-        const first = pack(S0.pos);
-        if (first === goal) return { len: 0, path: [], states: 1, ways: 1 };
-        let t = S0.t;
-        let tail0 = 0;
-        for (let i = oldest(C, t); i < t; i++) tail0 = tail0 * 4 + S0.hist[i];
-        const pos = [first];
-        const tail = [tail0];
-        const from = [-1];
-        const move = [-1];
-        const ways = [1];
-        const seen = /* @__PURE__ */ new Map();
-        let layer = [0];
-        const p = new Array(V);
-        const q = new Array(V);
-        while (layer.length && t - S0.t < maxDepth) {
-          const next = [];
-          const hits = [];
-          const fresh = /* @__PURE__ */ new Map();
-          const lo = oldest(C, t + 1);
-          const keep = 4 ** (t + 1 - lo);
-          const ph = phase(C, t + 1);
-          const reads = voices.map((f) => readIndex(f, t));
-          const spent = [];
-          if (crab) {
-            const N = crab.delay;
-            const bar = Math.floor((t + 1) / N);
-            if (bar >= 1) for (let j = 0; j < (t + 1) % N; j++) spent.push(4 ** (t - (bar * N - 1 - j)));
-          }
-          for (const node of layer) {
-            let k = pos[node];
-            let press = 0;
-            for (let v = V - 1; v >= 0; v--) {
-              p[v] = k % n;
-              k = Math.floor(k / n);
-              press |= C.pedal[p[v]];
-            }
-            for (let u = 0; u < 4; u++) {
-              for (let v = 0; v < V; v++) {
-                let d = u;
-                if (v) {
-                  const f = voices[v - 1];
-                  const r = reads[v - 1];
-                  if (f.kind === "tape") d = (_a = f.map[f.keys[t]]) != null ? _a : -1;
-                  else d = r < 0 ? -1 : f.map[r === t ? u : Math.floor(tail[node] / 4 ** (t - 1 - r)) % 4];
-                }
-                const to = d < 0 ? -1 : C.next[d][p[v]];
-                const b = to < 0 ? 0 : C.bridge[to];
-                const ok = to >= 0 && (!b || (b < 16 ? (press & b) !== 0 : (press & b >> 4) === 0) || p.includes(to));
-                q[v] = ok ? to : p[v];
-              }
-              let h = (tail[node] * 4 + u) % keep;
-              for (const e of spent) h -= Math.floor(h / e) % 4 * e;
-              const at = pack(q);
-              const id = "".concat(ph, " ").concat(at, " ").concat(t + 1 - lo, " ").concat(h);
-              const old = seen.get(id);
-              if (old !== void 0) {
-                if (fresh.has(id)) ways[old] += ways[node];
-                continue;
-              }
-              const me = pos.length;
-              pos.push(at);
-              tail.push(h);
-              from.push(node);
-              move.push(u);
-              ways.push(ways[node]);
-              seen.set(id, me);
-              fresh.set(id, me);
-              next.push(me);
-              if (at === goal) hits.push(me);
-            }
-          }
-          t++;
-          layer = next;
-          if (hits.length) {
-            const path = [];
-            for (let i = hits[0]; from[i] >= 0; i = from[i]) path.push(move[i]);
-            return { len: t - S0.t, path: path.reverse(), states: pos.length, ways: hits.reduce((s, i) => s + ways[i], 0) };
-          }
-          if (pos.length > maxStates) return { len: -1, states: pos.length, over: true };
-        }
-        return { len: -1, states: pos.length, over: layer.length > 0 };
-      }
-      return { solve };
-    })();
-    $m["store.js"] = (() => {
-      const localStorage = $m["plat.js"].disk;
-      const KEY = "duiwei.v1";
-      const fresh = () => ({
-        v: 1,
-        era: 0,
-        // 清空过几次
-        solved: {},
-        seen: {},
-        last: null,
-        now: null,
-        opts: { music: 0.8, fx: 0.8, arrows: true, clear: false, move: "auto", all: false }
-        // move：动画 auto 跟着系统，less 少点，full 全放
-      });
-      const pack = (path) => path.map((u) => "URDL"[u]).join("");
-      const unpack = (s) => [...s].map((c) => "URDL".indexOf(c)).filter((u) => u >= 0);
-      const plain = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
-      const text = (x) => typeof x === "string" ? x : null;
-      function mend(d) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
-        const f = fresh();
-        f.era = Number.isInteger(d.era) ? d.era : 0;
-        for (const [id, r] of Object.entries(plain(d.solved))) {
-          const p = text(r == null ? void 0 : r.p);
-          if (!p || unpack(p).length !== p.length) continue;
-          const tape = (_a = r.l) == null ? void 0 : _a.tape;
-          const think = (_c = (_b = r.l) == null ? void 0 : _b.pause) != null ? _c : null;
-          const whole = Array.isArray((_d = r.l) == null ? void 0 : _d.tried) && r.l.tried.every((e) => Number.isInteger(e) && e >= 0) && (!think || Array.isArray(think) && think.length === 2 && think.every((q) => Number.isInteger(q) && q >= 0)) && (!tape || Array.isArray(tape) && tape.every((u) => [0, 1, 2, 3].includes(u)));
-          f.solved[id] = { n: p.length, p, a: (_e = text(r.a)) != null ? _e : p, l: whole ? r.l : null };
-        }
-        for (const k in f.opts)
-          if (typeof ((_f = d.opts) == null ? void 0 : _f[k]) === typeof f.opts[k] && d.opts[k] >= 0 && d.opts[k] <= 1) f.opts[k] = d.opts[k];
-        if (["less", "full"].includes((_g = d.opts) == null ? void 0 : _g.move)) f.opts.move = d.opts.move;
-        else if (((_h = d.opts) == null ? void 0 : _h.calm) === true) f.opts.move = "less";
-        f.seen = plain(d.seen);
-        f.last = text(d.last);
-        if (text((_i = d.now) == null ? void 0 : _i.id) && text((_j = d.now) == null ? void 0 : _j.p)) f.now = { id: d.now.id, p: d.now.p };
-        return f;
-      }
-      const read = () => {
-        const d = JSON.parse(localStorage.getItem(KEY));
-        return (d == null ? void 0 : d.v) === 1 ? mend(d) : null;
-      };
-      function merge() {
-        var _a;
-        let d = null;
-        try {
-          d = read();
-        } catch (e) {
-        }
-        if (!d || d.era < store.data.era) return;
-        if (d.era > store.data.era) {
-          store.data = { ...d, opts: store.data.opts };
-          return;
-        }
-        for (const [id, r] of Object.entries(d.solved)) if (!(((_a = store.data.solved[id]) == null ? void 0 : _a.n) <= r.n)) store.data.solved[id] = r;
-        store.data.seen = { ...d.seen, ...store.data.seen };
-      }
-      let ok = true;
-      const store = {
-        data: fresh(),
-        get persistent() {
-          return ok;
-        },
-        load() {
-          var _a;
-          try {
-            store.data = (_a = read()) != null ? _a : store.data;
-          } catch (e) {
-            ok = e instanceof SyntaxError;
-          }
-          return store.data;
-        },
-        save(over = false) {
-          if (!over) merge();
-          try {
-            localStorage.setItem(KEY, JSON.stringify(store.data));
-            ok = true;
-          } catch (e) {
-            ok = false;
-          }
-        },
-        // 留两条解：p = 最短的一条（步数相同留最新的），a = 第一次解出来的那条，终曲要用。l = p 那一局的痕迹，印在海报上
-        solve(id, path, log = null) {
-          var _a;
-          merge();
-          const old = store.data.solved[id];
-          const p = pack(path);
-          store.data.solved[id] = old && old.n < p.length ? old : { n: p.length, p, a: (_a = old == null ? void 0 : old.a) != null ? _a : p, l: log };
-          store.data.now = null;
-          store.save();
-        },
-        // 走到一半也存着，关掉网页再回来还在原地
-        keep(id, path) {
-          store.data.now = path.length ? { id, p: pack(path) } : null;
-          store.save();
-        },
-        half: (id) => {
-          var _a;
-          return ((_a = store.data.now) == null ? void 0 : _a.id) === id ? unpack(store.data.now.p) : [];
-        },
-        log: (id) => {
-          var _a, _b;
-          return (_b = (_a = store.data.solved[id]) == null ? void 0 : _a.l) != null ? _b : null;
-        },
-        path: (id) => store.data.solved[id] ? unpack(store.data.solved[id].p) : null,
-        firstPath: (id) => {
-          var _a;
-          return store.data.solved[id] ? unpack((_a = store.data.solved[id].a) != null ? _a : store.data.solved[id].p) : null;
-        },
-        reset() {
-          merge();
-          const { opts, era } = store.data;
-          store.data = { ...fresh(), opts, era: era + 1 };
-          store.save(true);
-        }
-      };
-      return { store };
-    })();
-    $m["guide.js"] = (() => {
-      const { initial, step, won, pressed, heard, open, key } = $m["core.js"];
-      const { solve } = $m["solve.js"];
-      function ahead(C, S) {
-        const at = S.pos[1];
-        const d = heard(C.voices[0], S.t, S.hist);
-        if (d < 0) return at;
-        const to = C.next[d][at];
-        return open(C, to, pressed(C, S.pos), S.pos) ? to : at;
-      }
-      const GUIDED = ["c1", "c2", "c3"];
-      function walk(C, S, from, there, on = []) {
-        const press = pressed(C, S.pos);
-        const came = /* @__PURE__ */ new Map([[from, null]]);
-        for (const i of came.keys())
-          C.next.forEach((f, d) => {
-            const to = f[i];
-            if (to >= 0 && !came.has(to) && open(C, to, press, on)) came.set(to, [i, d]);
-          });
-        const way = [];
-        for (let q = came.get([...came.keys()].find(there)); q; q = came.get(q[0])) way.unshift(q);
-        return way;
-      }
-      const route = (C, S) => walk(C, S, ahead(C, S), (i) => i === C.mark[1]);
-      function arrows(id, C, S) {
-        const way = route(C, S).map((q) => [...q, 1]);
-        if (way.length) return way;
-        const mine = (there) => walk(C, S, S.pos[0], there, S.pos).map((q) => [...q, 0]);
-        if (ahead(C, S) === C.mark[1]) return mine((i) => i === C.mark[0]).slice(0, -1);
-        return id === "c3" ? mine((i) => C.pedal[i]) : [];
-      }
-      const KEYS = "↑→↓←";
-      function stray(C, S, before) {
-        if (!before) return "";
-        const did = "你按了 ".concat(KEYS[S.hist.at(-1)]);
-        if (ahead(C, before) === C.mark[1])
-          return ahead(C, S) === C.mark[1] ? "" : "".concat(did, "，回声也会照着走，就离开靶子了。先退一步。");
-        const [want] = route(C, before);
-        if (!want || S.hist.at(-1) === want[1] || route(C, S).length <= route(C, before).length) return "";
-        return "回声要的是 ".concat(KEYS[want[1]], "，").concat(did, "，它也会照着走。先退一步。");
-      }
-      const BOTH = "让你们俩同时站上自己的靶子。";
-      const HOME = "你也回靶子：照方框里的箭头按。";
-      const OWN = {
-        c1: (C, S, me) => me ? "你到了，回声还没到。照方框里的箭头再按一下，送它过去。" : BOTH,
-        c2: (C, S, me) => me ? "你已经在靶子上了，先送回声：照方框里的箭头，一个个按完再回来。" : "照方框里的箭头，一个个按完，再回你自己的靶子。",
-        c3: (C, S, me, was) => {
-          const [p, q] = S.pos;
-          const fetch = arrows("c3", C, S).length ? "先去踩住踏板，桥就通了：照方框里的箭头按。" : "桥断了，你被关在这边了。退几步再来。";
-          if (q === C.start[1]) {
-            if (C.pedal[p]) return "桥通了。踩着别走，照方框里的箭头按，它就从桥上过来。";
-            if (C.pedal[was[0]]) return "你一走，桥就断了。照方框里的箭头按，回去踩着别走。";
-            if (!route(C, S).length) return fetch;
-          }
-          if (C.bridge[q] && ahead(C, S) === C.mark[1] && C.pedal[p])
-            return "它上桥了，桥就不会断。你可以走了：照方框里的箭头按。";
-          if (route(C, S).length) return "照方框里的箭头按，把回声送上靶子。";
-          return ahead(C, S) === C.mark[1] ? "回声下一拍就到靶子了。".concat(HOME) : fetch;
-        }
-      };
-      function guide(id, C, S, before = null) {
-        var _a;
-        const [p, q] = S.pos;
-        const [me, it] = S.pos.map((c, v) => c === C.mark[v]);
-        const next = ahead(C, S);
-        const oops = stray(C, S, before);
-        if (oops) return oops;
-        if (S.t && it && !me) {
-          if (next !== q) return "回声到了，可它下一拍还会照圈里的箭头走开。";
-          return arrows(id, C, S).length ? "回声到了，不会走开。".concat(HOME) : "回声到了，它前面没路，不会走开。就差你。";
-        }
-        if (next !== q && next === C.mark[1]) {
-          if (me) return "回声下一拍就到。你撞一下墙，原地等它。";
-          if (C.next.some((f) => f[p] === C.mark[0])) return "回声下一拍就到靶子了。你往哪走，能和它同时到？";
-        }
-        return OWN[id](C, S, me, (_a = before == null ? void 0 : before.pos) != null ? _a : C.start);
-      }
-      const fits = (l, C, S, left) => left > 2 && !(l.id === "c3" && S.pos[1] !== C.start[1]);
-      const TIPS = {
-        knock: "你撞的墙，就是回声走的路。",
-        both: "你撞的那一下，回声也学了，只是它那边也没路。",
-        late: "桥等大家走完这一拍才变，下一拍就能过。",
-        bump: "撞墙也算一拍，回声照样会学。",
-        wall: "没路的方向也能按：你不动，回声照样走。",
-        stay: "桥上有人就不会断，你也能上。"
-      };
-      const spot = (C, S, bump) => "".concat(key(C, S)).concat(bump ? " 撞" : "");
-      const known = /* @__PURE__ */ new Map();
-      function lines(L, C) {
-        if (known.has(L)) return known.get(L);
-        const m = /* @__PURE__ */ new Map();
-        for (const [list, line] of Object.entries({ ...L.say, ...L.astray }))
-          for (const keys of list.split(" ")) {
-            let S = initial(C);
-            let bump = false;
-            for (const c of keys) {
-              const r = step(C, S, "URDL".indexOf(c));
-              S = r.S;
-              bump = r.act[0].bump;
-            }
-            m.set(spot(C, S, bump), line);
-          }
-        known.set(L, m);
-        return m;
-      }
-      function lesson(L, C, S, bump) {
-        var _a, _b, _c;
-        const m = lines(L, C);
-        const line = (_a = m.get(spot(C, S, bump))) != null ? _a : L.lost;
-        if (Array.isArray(line)) return line;
-        const left = (q) => won(C, q) ? 0 : solve(C, q).len;
-        const now = left(S);
-        const good = [0, 1, 2, 3].map((u) => ({ u, ...step(C, S, u) })).filter((r) => left(r.S) === now - 1);
-        const best = (_c = (_b = good.find((r) => Array.isArray(m.get(spot(C, r.S, r.act[0].bump))))) != null ? _b : good.find((r) => !r.act[0].bump)) != null ? _c : good[0];
-        return [line, best.u];
-      }
-      return { GUIDED, route, arrows, stray, guide, fits, TIPS, lesson };
-    })();
-    $m["course.js"] = (() => {
-      const { LEVELS } = $m["levels.js"];
-      const { compile, initial, step, won, key } = $m["core.js"];
-      const { solve } = $m["solve.js"];
-      const { store } = $m["store.js"];
-      const { GUIDED } = $m["guide.js"];
-      const CHAPTERS = {
-        canon: { no: "第一章", name: "卡农", line: "一个先走，一个慢几拍，照着再走一遍。\n音乐里，这叫卡农。" },
-        inv: { no: "第二章", name: "倒影", line: "你往上，它往下。" },
-        crab: { no: "第三章", name: "逆行", line: "你走几步，它再把这几步倒着走回去。" },
-        fugue: { no: "第四章", name: "赋格", line: "又来了一个回声。" },
-        coda: { no: "终曲", name: "二重奏", line: "这一次，你是回声。" }
-      };
-      const NEED = 4;
-      const levelOf = (id) => LEVELS.find((l) => l.id === id);
-      const chapterOf = (l) => CHAPTERS[l.ch];
-      const numberOf = (l) => LEVELS.indexOf(l) + 1;
-      const two = (l) => String(numberOf(l)).padStart(2, "0");
-      const inChapter = (ch) => LEVELS.filter((l) => l.ch === ch);
-      const solved = (l) => !!store.data.solved[l.id];
-      const led = (l) => GUIDED.includes(l.id) && !solved(l);
-      const fork = (ch) => inChapter(ch).find((l) => l.name === "音叉");
-      function isExtra(l) {
-        const all = inChapter(l.ch);
-        const at = all.indexOf(fork(l.ch));
-        return at >= 0 && all.indexOf(l) > at;
-      }
-      const encoreOf = (l) => l === fork(l.ch) && inChapter(l.ch).find((q) => isExtra(q) && !solved(q)) || null;
-      function chapterOpen(ch) {
-        const all = Object.keys(CHAPTERS);
-        const i = all.indexOf(ch);
-        if (ch === "coda") return all.slice(0, i).every((c) => solved(fork(c))) && solved(levelOf(inChapter(ch)[0].tape));
-        return i === 0 || chapterOpen(all[i - 1]) && inChapter(all[i - 1]).filter(solved).length >= NEED;
-      }
-      const unlocked = (l) => store.data.opts.all || solved(l) || chapterOpen(l.ch);
-      function lockOf(l) {
-        if (l.ch === "coda") return "四章的「音叉」和「送行」都解开才开";
-        const c = Object.keys(CHAPTERS).find((c2) => inChapter(c2).filter(solved).length < NEED);
-        return "先在「".concat(CHAPTERS[c].name, "」里再解开 ").concat(NEED - inChapter(c).filter(solved).length, " 关");
-      }
-      function nextAfter(l) {
-        var _a, _b;
-        const free = LEVELS.filter((q) => q !== l && !solved(q) && unlocked(q));
-        const main = free.filter((q) => !isExtra(q));
-        const pool = main.length ? main : free;
-        return (_b = (_a = pool.find((q) => numberOf(q) > numberOf(l))) != null ? _a : pool[0]) != null ? _b : null;
-      }
-      const LONGEST = 16;
-      function trim(C, path) {
-        const states = [initial(C)];
-        const out = [];
-        for (const u of path) {
-          const { S } = step(C, states.at(-1), u);
-          const back = states.findIndex((q) => key(C, q) === key(C, S));
-          if (back >= 0) {
-            states.length = back + 1;
-            out.length = back;
-          } else {
-            states.push(S);
-            out.push(u);
-          }
-        }
-        return out;
-      }
-      const swap = ([a, b]) => [b, a];
-      function stage(l, keys) {
-        const from = levelOf(l.tape);
-        return { ...l, grid: from.grid, start: swap(from.start), mark: swap(from.mark), echo: [{ kind: "tape", keys }] };
-      }
-      function idle(l, keys) {
-        const C = compile(stage(l, keys));
-        let S = initial(C);
-        while (S.t < keys.length && !won(C, S)) S = step(C, S, 0).S;
-        return won(C, S);
-      }
-      function recording(l) {
-        var _a, _b;
-        const kept = (_a = store.log(l.id)) == null ? void 0 : _a.tape;
-        if (kept) return kept;
-        const C = compile(levelOf(l.tape));
-        const mine = [store.firstPath(l.tape), store.path(l.tape)].filter(Boolean).map((path) => trim(C, path));
-        return (_b = mine.find((path) => path.length <= LONGEST && !idle(l, path))) != null ? _b : [...l.take].map((c) => "URDL".indexOf(c));
-      }
-      let dealt = null;
-      function deal(l) {
-        if (!l.tape) return { L: l, C: compile(l), skin: [0, 1, 2], rows: [0, 1, 2] };
-        const from = levelOf(l.tape);
-        const keys = recording(l);
-        const id = keys.join("");
-        if ((dealt == null ? void 0 : dealt.id) === id) return dealt;
-        const L = stage(l, keys);
-        const C = compile(L);
-        L.par = solve(C, initial(C)).len;
-        dealt = { id, L, C, skin: [1, 0], rows: [1, 0], origin: compile(from), late: from.echo[0].delay };
-        return dealt;
-      }
-      const parOf = (l) => deal(l).L.par;
-      function checkSave() {
-        let fixed = false;
-        for (const l of LEVELS) {
-          if (!solved(l)) continue;
-          const { C } = deal(l);
-          const wins = (path) => {
-            let S = initial(C);
-            for (const u of path) S = step(C, S, u).S;
-            return won(C, S);
-          };
-          const kept = store.data.solved[l.id];
-          if (!wins(store.path(l.id))) delete store.data.solved[l.id];
-          else if (!wins(store.firstPath(l.id))) kept.a = kept.p;
-          else continue;
-          fixed = true;
-        }
-        if (fixed) store.save(true);
-      }
-      const how = (f) => {
-        var _a;
-        return f.kind === "crab" ? "".concat(f.delay, " 拍一节，倒着走回去") : "慢 ".concat(f.delay, " 拍").concat((_a = { v: "，上下反着走", both: "，处处反着走" }[f.mirror]) != null ? _a : "");
-      };
-      function ruleOf(l) {
-        if (l.rule) return l.rule;
-        const [f, g] = l.echo;
-        const say = (who, f2) => who + (f2.kind === "crab" ? " " : "") + how(f2);
-        if (g) return say("蓝环", f) + (f.mirror || g.mirror ? "；" : "，") + say("黄环", g);
-        return f.kind === "crab" ? "".concat(f.delay, " 拍一节，回声把上一节倒着走回去") : "回声慢你".concat(how(f).slice(1));
-      }
-      const noteOf = (l) => {
-        var _a;
-        return (_a = l.note) != null ? _a : isExtra(l) ? "加演。难一点，跳过也行。" : "";
-      };
-      return { CHAPTERS, levelOf, chapterOf, numberOf, two, inChapter, solved, led, isExtra, encoreOf, chapterOpen, unlocked, lockOf, nextAfter, trim, deal, parOf, checkSave, ruleOf, noteOf, LEVELS };
-    })();
     $m["piece.js"] = (() => {
-      const document = { createElement: $m["plat.js"].makeCanvas };
+      const document = $m["dom.js"].document;
       const { LOOKS } = $m["looks.js"];
       const { trace } = $m["core.js"];
       const { compose, tuning } = $m["music.js"];
-      const { sheet, blankSheet, coverSheet, caption } = $m["poster.js"];
+      const { sheet, blankSheet, coverSheet, caption, TRIO } = $m["poster.js"];
       const { store } = $m["store.js"];
-      const { deal, chapterOf, numberOf, inChapter, unlocked, solved } = $m["course.js"];
+      const { deal, chapterOf, modeOf, numberOf, inChapter, isCoda, levelOf, unlocked, solved } = $m["course.js"];
       const { press } = $m["view.js"];
+      const { hoard } = $m["host.js"];
       const place = (l) => Math.max(
         0,
         inChapter(l.ch).findIndex((q) => q.id === l.id)
@@ -4899,10 +8515,25 @@ try {
         inv: ["blue", "dark", "red"],
         fugue: ["yellow", "blue", "dark", "red"],
         coda: ["dark"],
-        crab: ["blue"]
+        crab: ["blue"],
+        // 黑纸的几章底色固定，写什么都一样
+        contra: ["blue", "red", "dark"],
+        turn: ["blue", "dark", "red"],
+        slow: ["blue", "red", "dark"],
+        quick: ["red", "blue", "dark"],
+        ground: ["blue"],
+        coda2: ["dark"],
+        rest: ["blue", "dark", "red"],
+        beat: ["red", "blue", "dark"],
+        glide: ["blue", "red", "dark"],
+        bow: ["blue", "dark", "red"],
+        segno: ["blue"],
+        double: ["blue", "red", "dark"],
+        coda3: ["blue"]
+        // 黄环停在黄靶子上，底色再是黄的就看不清了
       };
+      const legs = (a, v) => a.way.slice(1).map((to, i) => v * 1e4 + a.way[i] * 100 + to);
       const lookOf = (l) => LOOKS[l.ch];
-      const modeOf = (l) => l.ch === "coda" ? "canon" : l.ch;
       const fieldOf = (l) => {
         var _a;
         return (_a = l.field) != null ? _a : FIELD[l.ch][place(l) % FIELD[l.ch].length];
@@ -4912,8 +8543,8 @@ try {
         return { ch: l.ch, alt: place(l), n: (_c = (_b = d.late) != null ? _b : (_a = d.L.echo[0]) == null ? void 0 : _a.delay) != null ? _c : 1 };
       };
       function tuneOf(l, d) {
-        if (!d.origin) return tuning(d.C, l.ch);
-        const t = tuning(d.origin, "canon");
+        if (!d.origin) return tuning(d.C, modeOf(l));
+        const t = tuning(d.origin, levelOf(l.tape).ch);
         return {
           ...t,
           table: [t.table[1], t.table[0]],
@@ -4922,13 +8553,14 @@ try {
         };
       }
       function manner(echo) {
-        if (echo.length === 1) return echo[0].kind === "crab" ? "".concat(echo[0].delay, " 拍一节") : "慢 ".concat(echo[0].delay, " 拍");
+        var _a;
+        if (echo.length === 1) return (_a = { crab: "".concat(echo[0].delay, " 拍一节"), loop: "".concat(echo[0].delay, " 步反复") }[echo[0].kind]) != null ? _a : "慢 ".concat(echo[0].delay, " 拍");
         if (echo.every((f) => f.kind === "canon" && !f.mirror)) return "慢 ".concat(echo.map((f) => f.delay).join("、"), " 拍");
         return echo.map((f) => f.kind === "crab" ? "".concat(f.delay, " 拍逆行") : "慢 ".concat(f.delay, " 拍").concat(f.mirror ? "倒影" : "")).join("、");
       }
       function words(l, d, beats, score, log) {
         var _a;
-        const kind = l.ch === "coda" ? "和从前的自己" : manner(d.L.echo);
+        const kind = !isCoda(l.ch) ? manner(d.L.echo) : d.L.lent ? "和一份备好的走法" : "和从前的自己";
         const bump = beats.filter((b) => b.act[0].bump).length;
         const [t, sec] = (_a = log == null ? void 0 : log.pause) != null ? _a : [];
         return {
@@ -4965,26 +8597,36 @@ try {
         return c;
       }
       const kept = /* @__PURE__ */ new Map();
-      const forgetThumbs = () => kept.clear();
+      let held = 0;
+      const forgetThumbs = () => (kept.clear(), held = 0);
+      function keep(key, make) {
+        const old = kept.get(key);
+        const c = old != null ? old : make();
+        if (old) kept.delete(key);
+        else held += c.width * c.height;
+        kept.set(key, c);
+        for (const [k, q] of kept) {
+          if (held <= hoard || k === key) break;
+          held -= q.width * q.height;
+          kept.delete(k);
+        }
+        return c;
+      }
       function thumb(l, w = 420, { reveal = [1, 1, 1], bare = false } = {}) {
         const path = store.path(l.id);
-        const key = [l.id, w, path == null ? void 0 : path.join(""), JSON.stringify(store.log(l.id)), unlocked(l), reveal, bare].join("|");
-        if (kept.has(key)) return kept.get(key);
         const o = { dpr: w / 210, reveal, bare };
-        const c = path ? print(pieceOf(l, path), w, o) : press.printSheet(blankSheet(w, numberOf(l), unlocked(l)), lookOf(l), { ...o, dot: 4.4, line: 0 });
-        kept.set(key, c);
-        return c;
+        return keep(
+          [l.id, w, path == null ? void 0 : path.join(""), JSON.stringify(store.log(l.id)), unlocked(l), reveal, bare].join("|"),
+          () => path ? print(pieceOf(l, path), w, o) : press.printSheet(blankSheet(w, numberOf(l), unlocked(l)), lookOf(l), { ...o, dot: 4.4, line: 0 })
+        );
       }
       function cover(ch, no, w) {
         const ls = inChapter(ch);
         const done = ls.filter(solved).length / ls.length;
-        const key = [ch, w, done].join("|");
-        if (!kept.has(key))
-          kept.set(
-            key,
-            press.printSheet(coverSheet(w, no, done, ch === "fugue"), LOOKS[ch], { dpr: w / 210, dot: 4.4, line: 0 })
-          );
-        return kept.get(key);
+        return keep(
+          [ch, w, done].join("|"),
+          () => press.printSheet(coverSheet(w, no, done, TRIO(ch)), LOOKS[ch], { dpr: w / 210, dot: 4.4, line: 0 })
+        );
       }
       const copyOf = (c) => {
         const d = document.createElement("canvas");
@@ -4993,7 +8635,97 @@ try {
         d.getContext("2d").drawImage(c, 0, 0);
         return d;
       };
-      return { lookOf, modeOf, fieldOf, artOf, tuneOf, pieceOf, print, forgetThumbs, thumb, cover, copyOf };
+      return { legs, lookOf, fieldOf, artOf, tuneOf, pieceOf, print, forgetThumbs, thumb, cover, copyOf };
+    })();
+    $m["bench.js"] = (() => {
+      var _a;
+      const { P, now, attempt } = $m["plat.js"];
+      const { fine, aside, drop } = $m["glass.js"];
+      const { press } = $m["view.js"];
+      const { createScene } = $m["scene.js"];
+      const { initial, step } = $m["core.js"];
+      const { FIELDS, background } = $m["poster.js"];
+      const { LEVELS, two } = $m["course.js"];
+      const { pieceOf, print, lookOf, fieldOf, artOf } = $m["piece.js"];
+      const { gl } = press;
+      const pixel = new Uint8Array(4);
+      const drain = () => (gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel), pixel);
+      function stage(L, C, S, { W, H, dpr, area: a, number, band = 0 }) {
+        var _a2;
+        const look = lookOf(L);
+        const field = fieldOf(L);
+        const scene = createScene(C, look);
+        scene.set(S);
+        const cam = scene.camera(W, H, scene.fit(W, H, a));
+        const m = Math.ceil(8 * dpr);
+        const bg = background(Math.round(W * dpr) + 2 * m, Math.round(H * dpr) + 2 * m, {
+          ...artOf(L),
+          field,
+          night: look.night,
+          cx: (a[0] + a[2]) / 2 * dpr + m,
+          cy: (a[1] + a[3]) / 2 * dpr + m,
+          unit: Math.min(W, H - band) / 100 * dpr * 0.85,
+          plain: false,
+          aside: [26, 18],
+          number: number && { text: two(L), x: number[0] * dpr + m, y: number[1] * dpr + m, h: number[2] * dpr }
+        });
+        press.setBackground(bg, m);
+        drop(bg);
+        const F = FIELDS[field];
+        Object.assign(scene, { side: F.side, line: F.line, base: (_a2 = F.hole) != null ? _a2 : F.f });
+        return { look, field, scene, cam };
+      }
+      const flat = [0, 0, 0, 0, 0, 0];
+      const draw = ({ scene, cam, look, field }, t, dpr, cut) => press.render({ ...scene.build(t), bgOff: flat, cast: FIELDS[field].cast, cam, look, dpr, print: { off: flat, dotOff: flat, reveal: [1, 1, 1], feed: 0, paperNext: look.paper, grain: 1, flat: 0, cut } });
+      function cost(dpr, times = 6) {
+        const L = LEVELS[2];
+        const { C } = pieceOf(L, []);
+        const band = 170;
+        return aside(press, Math.round(P.W * dpr), Math.round(P.H * dpr), () => {
+          const s = stage(L, C, initial(C), { W: P.W, H: P.H, dpr, area: [20, P.under + 26, P.W - 20, P.H - band - 104], band });
+          s.scene.update(1e6, 0.016);
+          const once = (i) => draw(s, 1e6 + i * 16, dpr, 1 - band / P.H);
+          once(0);
+          drain();
+          const t = now();
+          for (let i = 1; i <= times; i++) once(i);
+          drain();
+          return (now() - t) / times;
+        });
+      }
+      const scales = () => [.../* @__PURE__ */ new Set([Math.min(3, P.ratio), 2.5, 2, 1.5])].filter((d) => d <= P.ratio && d <= 3);
+      const gauge = { ms: 0 };
+      function still(id, path, dpr = 1) {
+        const [w, h] = [360, 640];
+        const [W, H] = [w * dpr, h * dpr];
+        const L = LEVELS.find((l) => l.id === id);
+        const { C } = pieceOf(L, []);
+        let S = initial(C);
+        for (const u of path) ({ S } = step(C, S, u));
+        return aside(press, W, H, () => {
+          const s = stage(L, C, S, { W: w, H: h, dpr, area: [20, 70, 340, 500], number: [18, 30, 46] });
+          s.scene.update(1e6, 0.016);
+          draw(s, 1e6, dpr, 2);
+          const px = new Uint8Array(W * H * 4);
+          gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return { px, W, H };
+        });
+      }
+      function sheet() {
+        const c = print(pieceOf(LEVELS[2], [0, 1, 2, 1, 3, 2]), 360, { dpr: 0.8, bare: true });
+        const [W, H] = [c.width, c.height];
+        const { data } = c.getContext("2d").getImageData(0, 0, W, H);
+        drop(c);
+        return { px: data, W, H };
+      }
+      {
+        const base = Math.min(2, P.ratio);
+        gauge.ms = attempt("量显卡", () => cost(base), 8);
+        const list = scales();
+        fine((_a = list.find((d) => gauge.ms * (d / base) ** 2 <= 11)) != null ? _a : list[list.length - 1]);
+        console.log("量完显卡：一帧 ".concat(gauge.ms, " 毫秒，画成 ").concat(P.dpr, " 倍"));
+      }
+      return { drain, cost, scales, gauge, still, sheet };
     })();
     $m["input.js"] = (() => {
       const performance = { now: $m["plat.js"].now };
@@ -5220,25 +8952,3179 @@ try {
       }
       return { createInput };
     })();
+    $m["files.js"] = (() => {
+      const { share } = $m["plat.js"];
+      const { drop } = $m["glass.js"];
+      const FINE = { poster: 1080, wall: 420, side: 2900 };
+      const hosted = false;
+      const openVault = () => {
+      };
+      const savePicture = (c) => share(c, () => drop(c));
+      const saveWave = () => {
+      };
+      return { FINE, hosted, openVault, savePicture, saveWave };
+    })();
+    $m["say.js"] = (() => {
+      const { heard, open, readIndex, readAt } = $m["core.js"];
+      const WAY = ["上", "右", "下", "左"];
+      const SIGN = ["菱形", "双竖", "双横", "斜杠"];
+      const signs = (m) => SIGN.filter((_, i) => m >> i & 1);
+      const bridgeName = (b) => SIGN[Math.log2(b < 16 ? b : b >> 4)] + (b < 16 ? "桥" : "反桥");
+      const doorName = (C, i) => C.bridge[i] ? bridgeName(C.bridge[i]) : "".concat(C.gate[i][0], " 拍一轮的拍子桥");
+      const waitFor = (C, i, t) => {
+        const [p, k] = C.gate[i];
+        return ((k - t) % p + p) % p;
+      };
+      const floor = (C, i) => {
+        const { c } = C.cells[i];
+        if (c === "_") return "休止格";
+        if (c === "~") return "滑音格";
+        if (c === "x") return "换位格";
+        if (c === "@") return "记号格，通到".concat(place(C, C.segno[i]));
+        return C.bow[i] < 0 ? "" : "弓法格，箭头朝".concat(WAY[C.bow[i]]);
+      };
+      const place = (C, i) => "第 ".concat(C.cells[i].y + 1, " 行第 ").concat(C.cells[i].x + 1, " 列");
+      function names(C) {
+        const live = C.voices.filter((f) => f.kind !== "tape").length;
+        const tape = !C.L.lent ? "从前的你" : live ? "黄环" : "圆顶";
+        return ["你", ...C.voices.map((f, k) => f.kind === "tape" ? tape : live < 2 ? "回声" : ["蓝环", "黄环"][k])];
+      }
+      function sayStep(C, before, S, act) {
+        const N = names(C);
+        const out = [];
+        const doors = /* @__PURE__ */ new Set();
+        act.forEach((a, v) => {
+          if (a.d < 0) {
+            if (v) out.push("".concat(N[v], "没动"));
+            return;
+          }
+          const far = a.way.length - 1;
+          out.push("".concat(N[v], "往").concat(WAY[a.d]).concat(a.bump ? "，走不通" : far > 1 ? "走了 ".concat(far, " 格") : ""));
+          if (!a.swap && a.to !== a.way.at(-1)) out.push("从记号到了".concat(place(C, a.to)));
+        });
+        if (act[0].swap) out.push(act[0].to === act[1].to ? "两人一起踩上换位格，等于没换" : "两人对调了位置");
+        if (C.hush[act[0].from]) out.push("这一下回声听不见");
+        C.cells.forEach((_, i) => {
+          if (!C.bridge[i] && !C.gate[i]) return;
+          const now = open(C, i, S);
+          if (now !== open(C, i, before)) doors.add(doorName(C, i) + (now ? "通了" : "断了"));
+        });
+        out.push(...doors);
+        S.pos.forEach((p, v) => {
+          if (p === C.mark[v] && before.pos[v] !== p) out.push("".concat(N[v], "到位了"));
+        });
+        return out.join("，") + "。";
+      }
+      function sayBoard(C, S) {
+        const N = names(C);
+        const rows = [];
+        for (let y = 0; y < C.h; y++) {
+          const cs = C.cells.map((c, i) => ({ ...c, i })).filter((c) => c.y === y);
+          if (!cs.length) continue;
+          rows.push(
+            "第 ".concat(y + 1, " 行：") + cs.map((c) => {
+              const e = [];
+              if (C.pedal[c.i]) e.push(signs(C.pedal[c.i])[0] + "踏板");
+              if (C.bridge[c.i]) e.push(bridgeName(C.bridge[c.i]) + (open(C, c.i, S) ? "通着" : "断着"));
+              if (C.gate[c.i]) {
+                const n = open(C, c.i, S) ? 0 : waitFor(C, c.i, S.t);
+                e.push("".concat(doorName(C, c.i), "，").concat(n ? "".concat(n, " 拍以后通") : "现在通着"));
+              }
+              if (floor(C, c.i)) e.push(floor(C, c.i));
+              return "".concat(c.x + 1, " 列").concat(e.length ? e.join("、") : "空地");
+            }).join("，")
+          );
+        }
+        return S.pos.map((p, v) => "".concat(N[v], "在").concat(place(C, p)).concat(p === C.mark[v] ? "，已到位" : "，要去".concat(place(C, C.mark[v])))).join("；") + "。" + rows.join("。") + "。";
+      }
+      function sayEcho(C, S) {
+        const N = names(C);
+        return C.voices.map((f, k) => {
+          var _a;
+          const next = (_a = [0, 1].map((i) => readAt(f, S.t + i)).find((t) => t >= 0)) != null ? _a : -1;
+          const end = f.kind === "tape" ? Math.min(f.keys.length, S.t + 12) : next < 0 ? S.t + f.delay : next + 1;
+          const list = [];
+          for (let t = S.t; t < end; t++) {
+            const d = heard(f, t, S.ear);
+            const i = readIndex(f, t);
+            list.push(d >= 0 ? WAY[d] + (f.stride > 1 ? "两格" : "") : i < 0 || i < S.t || i === S.t && C.hush[S.pos[0]] ? "停" : "照你第 ".concat(i + 1, " 步"));
+          }
+          return "".concat(N[k + 1], "接下来：").concat(list.join("、") || "不动");
+        }).join("；") + "。";
+      }
+      return { WAY, SIGN, waitFor, place, names, sayStep, sayBoard, sayEcho };
+    })();
+    $m["tags.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const { G, $ } = $m["state.js"];
+      const { hooks } = $m["view.js"];
+      let list = [];
+      const dry = () => Math.min(...G.reveal) > 0.9;
+      function pin(tags = []) {
+        list = tags.map(([at, text, from = 0, till = Infinity]) => {
+          const el = document.createElement("span");
+          el.textContent = text;
+          el.hidden = true;
+          el.className = typeof at === "number" ? "who" : at[2] ? "what side" : "what";
+          return { el, at, from, till };
+        });
+        $("tags").replaceChildren(...list.map((q) => q.el));
+      }
+      hooks.frame.push(() => {
+        if (G.mode !== "play" || !G.scene) return;
+        for (const q of list) {
+          q.el.hidden = !dry() || G.S.t < q.from || G.S.t >= q.till;
+          const [x, y] = G.cam.project(...G.scene.spot(q.at));
+          const to = "translate(".concat(x.toFixed(1), "px,").concat(y.toFixed(1), "px)");
+          if (to !== q.to) q.el.style.transform = q.to = to;
+        }
+      });
+      return { dry, pin };
+    })();
+    $m["lessons.js"] = (() => {
+      const canon = (...late) => late.map((delay) => ({ kind: "canon", delay }));
+      const [UP, RIGHT, DOWN, LEFT] = [0, 1, 2, 3];
+      const LESSONS = [
+        // ---------- 基本功：同一个键连按三下，慢一拍、撞墙也算、同时到才算，三件事正好演完 ----------
+        {
+          id: "t1",
+          for: "c1",
+          ch: "canon",
+          name: "先练一下",
+          echo: canon(1),
+          grid: [".. ", "   ", "..."],
+          start: [[0, 0], [0, 2]],
+          mark: [[1, 0], [2, 2]],
+          tags: [[0, "你"], [[1, 0, 1], "你的靶子"], [1, "回声", 1], [[2, 2], "它的靶子", 1]],
+          say: {
+            "": ["红的是你。先走到红靶子上去。", RIGHT],
+            R: ["你到了，可回声还没到。它总慢你一拍：\n圈里的箭头是你刚按的，你再按一下，它才走。", RIGHT],
+            RR: ["没格子的地方都算墙，你没动。\n撞墙也算一拍，回声照样走。再来！", RIGHT]
+          },
+          astray: {
+            "RU RD": "你到了，回声还差一格。\n要它往右，就往右按。",
+            RRLR: "你到了，回声下一拍也到。\n再按一下：撞墙也算一拍。",
+            RRL: "回声刚到，可你又往左按了一下：\n它下一拍也会往左走。"
+          },
+          lost: "你往哪按，回声下一拍就往哪走。\n两个靶子都在右边。",
+          done: "你们俩同时站上了自己的靶子：过关！\n回声走的和你按的一样，只是慢一拍。"
+        },
+        // ---------- 后面每来一样新东西，先练一张 ----------
+        {
+          id: "t4",
+          for: "c3",
+          ch: "canon",
+          name: "新东西：踏板和桥",
+          echo: canon(1),
+          grid: [".a ", "   ", ".A."],
+          start: [[0, 0], [0, 2]],
+          mark: [[0, 0], [2, 2]],
+          tags: [[[1, 0], "踏板"], [[1, 2], "桥"]],
+          say: {
+            "": ["回声要过桥，可桥断着。\n你去踩住踏板，桥就通了。", RIGHT],
+            R: ["桥通了，回声下一拍就上去。\n它要往右走两格，你才按了一下：再往右撞墙。", RIGHT],
+            RR: ["它上桥了。桥上有人就不会断，\n你可以回自己的靶子了。", LEFT]
+          },
+          astray: {
+            "RU RD": "它上桥了，还要往右走。\n在踏板上往右按：人不动，它下一拍就往右。",
+            RL: "你走早了，它会学你退回去。\n再踩上踏板，往右多撞一下。",
+            "RRU RRR RRD": "回声到了，就差你。\n回到自己的靶子上。"
+          },
+          lost: "有人踩着踏板，桥才通；桥通着，回声才过得去。",
+          done: "练好了！\n你离开踏板的那一拍，桥还通着，下一拍才断。",
+          learn: ["踏板和桥", "有人踩着花纹一样的踏板，桥就通；人走开了，下一拍才断。桥上有人就不会断。"]
+        },
+        {
+          id: "t5",
+          for: "i1",
+          ch: "inv",
+          name: "新的回声：上下反着",
+          echo: [{ kind: "canon", delay: 1, mirror: "v" }],
+          grid: [". .", ". .", ".  "],
+          start: [[0, 2], [2, 0]],
+          mark: [[0, 0], [2, 1]],
+          tags: [[0, "你", 0, 1], [1, "回声", 0, 1]],
+          // 走起来就揭掉，不然挡住靶子
+          say: {
+            "": ["这一章，回声的上下是反的：\n你往上，它往下。左右不变。", UP],
+            U: ["看它圈里：你按的是上，到它那儿变成了下。", UP]
+          },
+          astray: { "UR UL": "回声到了，就差你。\n再往上一步。" },
+          lost: "回声上下反着走：要让它往下，你就往上。",
+          done: "练好了！\n你往上，它往下；左右不变。",
+          learn: ["上下反着的回声", "你往上，它往下。左右不变。"]
+        },
+        {
+          id: "t6",
+          for: "r1",
+          ch: "crab",
+          name: "新的回声：倒着走回去",
+          echo: [{ kind: "crab", delay: 2, mirror: "both" }],
+          grid: [" .  .", ".. .."],
+          start: [[0, 1], [4, 0]],
+          mark: [[1, 0], [3, 1]],
+          tags: [[0, "你"], [1, "回声"]],
+          say: {
+            "": ["这一章，两拍算一节。\n你先走两步，回声在那头看着。", RIGHT],
+            R: ["再走一步，凑满一节。", UP],
+            RU: ["轮到回声了：它把你这两步倒着走回去。\n你撞着墙，等它两拍。", UP],
+            RUU: ["它先倒着走了你的第 2 步。\n再等一拍，就是第 1 步。", UP]
+          },
+          lost: "两拍一节：你走完两步，回声再把这两步倒着走回去。",
+          done: "练好了！\n你怎么走过去，它就怎么走回来。",
+          learn: ["倒着走的回声", "你走完一节，它把这一节倒着走回去：先走你最后按的那一下，方向也反过来。"]
+        },
+        {
+          id: "t7",
+          for: "f1",
+          ch: "fugue",
+          name: "又来一个回声",
+          echo: canon(1, 2),
+          grid: ["....", "    ", "....", "    ", "...."],
+          start: [[0, 0], [0, 2], [0, 4]],
+          mark: [[3, 0], [2, 2], [1, 4]],
+          tags: [[0, "你"], [1, "慢 1 拍"], [2, "慢 2 拍"]],
+          say: {
+            "": ["现在有两个回声：蓝环慢你 1 拍，黄环慢你 2 拍。\n三个人同时站上靶子，才算过关。", RIGHT],
+            R: ["下一拍蓝环动，再下一拍黄环动。", RIGHT],
+            RR: ["轮到黄环了。", RIGHT]
+          },
+          lost: "蓝环走你上一下按的，黄环走你再上一下按的。",
+          done: "练好了！\n三个人，同一拍到齐，才算过关。",
+          learn: ["两个回声", "蓝环和黄环各走各的。三个人同时站上靶子，才算过关。"]
+        },
+        // ---------- 第二卷：每一章换一种学法 ----------
+        {
+          id: "t8",
+          for: "n1",
+          ch: "contra",
+          name: "新的回声：对着走",
+          echo: [{ kind: "canon", delay: 1, mirror: "both" }],
+          grid: [" . ..", ".. . "],
+          start: [[0, 1], [4, 0]],
+          mark: [[1, 0], [3, 1]],
+          tags: [[0, "你", 0, 1], [1, "回声", 0, 1]],
+          say: {
+            "": ["这一章，回声跟你对着走：\n你往右，它就往左。先往右走一步。", RIGHT],
+            R: ["看它圈里：你按的是右，到它那儿变成了左。\n你再往上，走到自己的靶子上。", UP],
+            RU: ["你到了，它还差一步：你刚按的是上，它要往下。\n再往上撞一下墙，等它走完。", UP]
+          },
+          lost: "你往哪边走，它就往对面走：\n要它往左，你就往右；要它往下，你就往上。",
+          done: "练好了！\n你往哪边走，它就往对面走。",
+          learn: ["对着走的回声", "你往上，它往下；你往右，它往左。"]
+        },
+        {
+          id: "t9",
+          for: "m1",
+          ch: "turn",
+          name: "新的回声：转个弯",
+          echo: [{ kind: "canon", delay: 1, mirror: "turn" }],
+          grid: [".. ..", ".   ."],
+          start: [[0, 1], [3, 0]],
+          mark: [[1, 0], [4, 1]],
+          tags: [[0, "你", 0, 1], [1, "回声", 0, 1]],
+          say: {
+            "": ["这一章，回声的方向要转个弯：\n你往上，它往右。先往上走一步。", UP],
+            U: ["看它圈里：你按的是上，到它那儿变成了右。\n你再往右，走到自己的靶子上。", RIGHT],
+            UR: ["你到了，它还差一步：你刚按的是右，它要往下。\n再往右撞一下墙，等它走完。", RIGHT]
+          },
+          lost: "你往上，它往右；你往右，它往下。\n看圈里的箭头，就是它的下一步。",
+          done: "练好了！\n上变右，右变下，下变左，左变上。",
+          learn: ["转个弯的回声", "你往上，它往右；你往右，它往下；你往下，它往左；你往左，它往上。"]
+        },
+        {
+          id: "t10",
+          for: "s1",
+          ch: "slow",
+          name: "新的回声：慢吞吞",
+          echo: [{ kind: "slow", delay: 1 }],
+          grid: ["  .", " ..", "..."],
+          start: [[0, 2], [0, 2]],
+          mark: [[2, 0], [2, 2]],
+          say: {
+            "": ["这一章，回声两拍才走一步。\n你先往右走一步，它在原地看着。", RIGHT],
+            R: ["它下一拍走的，就是你刚按的右。\n你自己往上爬。", UP],
+            RU: ["它走了一步。可你第 2 步按的上，它不学：\n圈里是三个点，下一拍它歇着。再往右。", RIGHT],
+            RUR: ["它歇完了，你第 3 步按的右，它又学了。\n再往上，你们正好一起到。", UP]
+          },
+          lost: "它只学你单数步按的：\n要它往右，就在单数步上按右。",
+          done: "练好了！\n你走两步，它才走一步：只学你的单数步。",
+          learn: ["慢吞吞的回声", "你走两步，它才走一步。它只学你第 1、3、5… 步，第 2、4、6… 步它不学。"]
+        },
+        {
+          id: "t11",
+          for: "q1",
+          ch: "quick",
+          name: "新的回声：步子大",
+          echo: [{ kind: "canon", delay: 1, stride: 2 }],
+          grid: ["... ", "    ", "...."],
+          start: [[0, 0], [0, 2]],
+          mark: [[2, 0], [3, 2]],
+          say: {
+            "": ["这一章，回声步子大：\n你走一格，它一口气走两格。先往右走。", RIGHT],
+            R: ["它还是慢你一拍，这会儿还没动。\n你再走一格，看它一步走多远。", RIGHT],
+            RR: ["它一步就追上了你。前面只剩一格：\n你往右撞一下墙，它就把这一格走完。", RIGHT]
+          },
+          lost: "它一步走两格；第二格走不通，就只走一格。",
+          done: "练好了！\n它一步走两格；第二格不通，就走一格。",
+          learn: ["步子大的回声", "你走一格，它朝同一个方向走两格。第二格走不通，就只走一格。"]
+        },
+        {
+          id: "t12",
+          for: "g1",
+          ch: "ground",
+          name: "新的回声：一直反复",
+          echo: [{ kind: "loop", delay: 1 }],
+          grid: ["....", "    ", "...."],
+          start: [[2, 0], [0, 2]],
+          mark: [[0, 0], [3, 2]],
+          say: {
+            "": ["回声只学你开头几步，学会了就一直反复。\n这回它只学第 1 步：要它往右，你先往右。", RIGHT],
+            R: ["它学会了「往右」。以后你按什么它都不管，\n只顾往右走。你可以掉头了，往左。", LEFT],
+            RL: ["你往左，它往右：它走的是你的第 1 步。\n再往左。", LEFT],
+            RLL: ["它会的就这一步，走完又走一遍。\n再往左，你们一起到。", LEFT]
+          },
+          lost: "它学会了就不再听你的，一直往右走。\n你去自己的靶子就行。",
+          stuck: "它学的第 1 步不是往右，以后一直那么走，\n改不了了。从头来，先往右。",
+          done: "练好了！\n下一关起，它先学完你前两步，再一直反复。",
+          learn: ["一直反复的回声", "它只学你开头几步，学完就一直反复，后面你按什么它都不管。"]
+        },
+        // ---------- 第三卷：每一章多一种格子 ----------
+        {
+          id: "t13",
+          for: "p1",
+          ch: "rest",
+          name: "新的格子：休止",
+          echo: canon(1),
+          grid: ["._...", "     ", "....."],
+          start: [[0, 0], [0, 2]],
+          mark: [[4, 0], [2, 2]],
+          tags: [[[1, 0], "休止格"]],
+          say: {
+            "": ["你要走四步，它只要走两步。\n右边那格是休止格：站在那儿按的，它听不见。", RIGHT],
+            R: ["你踩上来的这一步它听见了，下一拍就走。\n可现在再往右，它就听不见了。", RIGHT],
+            RR: ["它刚走的是你的第一步。第二步它没听见，\n下一拍只好歇着。再往右。", RIGHT],
+            RRR: ["看，它歇了一拍。你离开了休止格，\n刚才这一步它又听见了。再往右，一起到。", RIGHT]
+          },
+          lost: "站在休止格上按的，它听不见：\n想让它少走一步，就在那儿按。",
+          done: "练好了！\n站在休止格上按的那一下，它听不见。",
+          learn: ["休止格", "站在上面按的，回声听不见，撞墙的也一样。踩上来的那一下，它听得见。"]
+        },
+        {
+          id: "t14",
+          for: "b1",
+          ch: "beat",
+          name: "新的格子：拍子桥",
+          echo: canon(1),
+          grid: [".e.", "   ", "..."],
+          start: [[0, 0], [0, 2]],
+          mark: [[2, 0], [2, 2]],
+          tags: [[[1, 0], "拍子桥"]],
+          say: {
+            "": ["这是拍子桥，自己会动：断一拍，通一拍。\n桥上一个点，是还要等一拍：往右撞一下。", RIGHT],
+            R: ["你没动，这一拍过去，桥就通了。\n再往右，上桥。", RIGHT],
+            RR: ["桥上有人就不会断。\n再往右，正好和回声同时到。", RIGHT]
+          },
+          astray: {
+            "U D L": "你没动，也算等了一拍：桥通了。\n往右，上桥。",
+            "UR DR LR": "桥上有人就不会断。\n再往右，走到靶子上。",
+            "URR DRR LRR": "你到了，回声还差一格。\n撞一下墙，等它走完。"
+          },
+          lost: "桥通着就走；断着就撞一下墙，\n上面有几个点，就等几拍。",
+          done: "练好了！\n断着的桥上有几个点，就还要等几拍。",
+          learn: ["拍子桥", "自己通，自己断，不用人踩。断着的时候，上面有几个点，就还要等几拍；有人站着就不会断。"]
+        },
+        {
+          id: "t15",
+          for: "l1",
+          ch: "glide",
+          name: "新的格子：滑音",
+          echo: canon(1),
+          grid: [".~~.", "    ", "... "],
+          start: [[0, 0], [0, 2]],
+          mark: [[3, 0], [2, 2]],
+          tags: [[[1, 0], "滑音格"]],
+          say: {
+            "": ["中间两格是滑音格：踩上去停不住，\n一直滑到平地。往右走一步看看。", RIGHT],
+            R: ["你一步就滑了过去。回声学的是「往右」，\n不是你滑了多远。再往右。", RIGHT],
+            RR: ["你撞着墙，它在平地上走了一格。\n再往右撞一下，它就到了。", RIGHT]
+          },
+          lost: "滑音格上停不住，一直滑到平地才停。\n回声只学你往哪边走。",
+          done: "练好了！\n滑到平地才停；前面要是墙，就停在墙跟前。",
+          learn: ["滑音格", "踩上去停不住，朝同一个方向一直滑，滑出去了或者前面是墙才停。回声学的只是方向。"]
+        },
+        {
+          id: "t16",
+          for: "w1",
+          ch: "bow",
+          name: "新的格子：弓法",
+          echo: canon(1),
+          grid: [".>..", "    ", "..< "],
+          start: [[0, 0], [0, 2]],
+          mark: [[3, 0], [1, 2]],
+          tags: [[[1, 0], "弓法格"]],
+          say: {
+            "": ["弓法格上画着箭头：顺着走得通，\n逆着走不通。往右，正好顺着。", RIGHT],
+            R: ["你踏上去了。往回是逆着箭头，走不通，\n只能往右出去。", RIGHT],
+            RR: ["你出来了，再往右就是靶子。\n它前面那个箭头朝左，看它过不过得去。", RIGHT]
+          },
+          lost: "弓法格不能逆着箭头走：\n进不去，也出不来。从侧面穿过去没事。",
+          done: "练好了！\n逆着箭头走不动，从侧面穿过去没事。",
+          learn: ["弓法格", "不能逆着箭头走，走进来、走出去都算。从侧面穿过去没事。"]
+        },
+        {
+          id: "t17",
+          for: "d1",
+          ch: "segno",
+          name: "新的格子：反复",
+          echo: canon(1),
+          grid: [".@.", "   ", ".@."],
+          start: [[0, 0], [0, 2]],
+          mark: [[2, 2], [2, 0]],
+          tags: [[[1, 0], "记号格"]],
+          say: {
+            "": ["两个记号格是通的：踩上这一个，\n人就到了那一个。往右踩上去。", RIGHT],
+            R: ["你从下面那个出来了。\n回声慢一拍，下一拍轮到它踩。再往右。", RIGHT],
+            RR: ["你到了，它从上面那个出来，还差一格。\n再往右撞一下墙，等它走完。", RIGHT]
+          },
+          lost: "踩上一个记号格，人就从另一个出来。",
+          done: "练好了！\n踩上一个，就从另一个出来；站着不走，不会再跳。",
+          learn: ["记号格", "踩上一个，人就到了另一个那里。站在上面撞墙不会再跳，要走开再踩回来。"]
+        },
+        {
+          id: "t18",
+          for: "z1",
+          ch: "double",
+          name: "新的格子：换位",
+          echo: canon(1),
+          grid: [".x..."],
+          start: [[0, 0], [4, 0]],
+          mark: [[4, 0], [3, 0]],
+          tags: [[[1, 0], "换位格"]],
+          say: {
+            "": ["你的靶子在最右边，回声正站在上面。\n你旁边是换位格，踩上去试试。", RIGHT],
+            R: ["你俩当场对调了：你上了靶子，它到了换位格上。\n它还差两格。你往右撞墙，它照样走。", RIGHT],
+            RR: ["它刚走的，是你踩换位格时按的那一下。\n撞墙那下它还没走，再撞一次。", RIGHT]
+          },
+          lost: "踩上换位格，你和它当场对调；\n你按过的，它照样接着走。",
+          done: "练好了！\n不管谁踩上换位格，你俩都当场对调。",
+          learn: ["换位格", "不管谁踩上去，你和它都当场对调位置。你按过的，它照样接着走。"]
+        }
+      ];
+      return { LESSONS };
+    })();
+    $m["rows.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const { WAY } = $m["say.js"];
+      const { engrave } = $m["host.js"];
+      const TURN = [-90, 0, 90, 180];
+      function cap(d) {
+        const k = document.createElement("kbd");
+        k.className = "keycap";
+        k.setAttribute("aria-label", WAY[d]);
+        engrave(k, TURN[d]);
+        return k;
+      }
+      function rows(path, list) {
+        return list.map(([name, late]) => {
+          const div = document.createElement("div");
+          const cells = path.map(
+            (_, t) => t < late ? Object.assign(document.createElement("i"), { textContent: "·" }) : cap(path[t - late])
+          );
+          div.append(Object.assign(document.createElement("b"), { textContent: name }), ...cells.slice(-6));
+          return div;
+        });
+      }
+      return { cap, rows };
+    })();
+    $m["lesson.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { LESSONS } = $m["lessons.js"];
+      const { lesson, AGAIN } = $m["guide.js"];
+      const { WAY } = $m["say.js"];
+      const { G, go, $, touch, hand, motion } = $m["state.js"];
+      const { store } = $m["store.js"];
+      const { LEVELS, solved, numberOf } = $m["course.js"];
+      const { cap, rows } = $m["rows.js"];
+      const { audio } = $m["view.js"];
+      const FIRST = LESSONS[0];
+      const met = (q) => !!store.data.seen["x" + q.for];
+      const due = (l) => LESSONS.filter((q) => !met(q) && (q.for === l.id ? !solved(l) : q === FIRST && LEVELS.filter(solved).length < 4));
+      let out = null;
+      let label = "";
+      function practise(list, to) {
+        return __async(this, null, function* () {
+          for (const [i, q] of list.entries()) {
+            label = list[i + 1] ? "继续" : "".concat(store.half(to.id).length ? "回" : "开始", "第 ").concat(numberOf(to), " 关");
+            yield new Promise((done) => {
+              out = done;
+              go.sheet(q);
+            });
+            store.data.seen["x" + q.for] = 1;
+            store.save();
+          }
+        });
+      }
+      function onward() {
+        const f = out;
+        out = null;
+        f == null ? void 0 : f();
+      }
+      function speak(text, next) {
+        $("x-text").textContent = hand(text);
+        $("x-next").hidden = true;
+        if (next === AGAIN) {
+          const k = document.createElement("kbd");
+          k.className = "keycap word";
+          k.textContent = touch() ? "从头来" : "R";
+          k.onclick = () => go.again();
+          $("x-do").replaceChildren(...touch() ? [k] : ["按", k, "从头来"]);
+        } else if (typeof next === "number") {
+          const k = cap(next);
+          k.onclick = () => go.press(next);
+          $("x-do").replaceChildren(touch() ? "往".concat(WAY[next], "滑") : "按方向键", k);
+        } else $("x-do").replaceChildren(...[next != null ? next : []].flat());
+      }
+      function tell() {
+        var _a;
+        const { C, L, S, stack } = G;
+        $("x-do").classList.remove("both");
+        $("band").classList.remove("passed");
+        speak(...lesson(L, C, S, !!((_a = stack.at(-1)) == null ? void 0 : _a.b.act[0].bump)));
+      }
+      function pass() {
+        const { C, S, L, tune, scene } = G;
+        G.won = true;
+        G.wonAt = performance.now();
+        G.pending.length = 0;
+        audio.pedal(0);
+        audio.land(tune.end);
+        audio.fx("register", 0.7, { delay: 0.1 });
+        scene.glow = C.mark.map(() => 1);
+        if (motion()) scene.burst = performance.now() + 110;
+        scene.queue = [];
+        G.dirty = 2;
+        const both = L === FIRST && rows(S.hist, [
+          [hand("你按的"), 0],
+          ["回声走的", 1]
+        ]);
+        speak(L.done, both || "");
+        $("x-do").classList.toggle("both", !!both);
+        $("band").classList.add("passed");
+        $("x-next").textContent = label;
+        $("x-next").hidden = false;
+        $("x-next").focus({ preventScroll: true });
+      }
+      return { FIRST, met, due, practise, onward, tell, pass };
+    })();
+    $m["hint.js"] = (() => {
+      const { initial, key, open, pressed, step, trace } = $m["core.js"];
+      const { solve } = $m["solve.js"];
+      const { WAY } = $m["say.js"];
+      const LIMIT = { maxDepth: 80, maxStates: 12e5 };
+      const ask = (C, S, o = LIMIT) => solve(C, S, o);
+      function honest(C, S, pos) {
+        const seen = /* @__PURE__ */ new Set([key(C, S)]);
+        for (let now = [S]; now.length; ) {
+          const there = now.filter((q) => q.pos.every((p, v) => p === pos[v]));
+          if (there.length) return there.every((q) => solve(C, q, LIMIT).len >= 0);
+          now = now.flatMap((q) => [0, 1, 2, 3].map((u) => step(C, q, u).S)).filter((q) => !seen.has(key(C, q)) && seen.add(key(C, q)));
+        }
+        return false;
+      }
+      function keyBeat(C, S, path) {
+        var _a;
+        const beats = trace(C, path, S);
+        const lead = [...trace(C, S.hist), ...beats].map((b) => b.act[0]);
+        const still = (t2) => beats[t2].before.pos.every((p, v) => p === S.pos[v]);
+        const last = path.length - 1;
+        const near = last > 6 ? 3 : last > 2 ? 2 : 1;
+        const list = still(last) ? [] : [{ w: 0.5, t: last }];
+        beats.forEach((b, t2) => {
+          if (t2 < near || t2 === last || still(t2)) return;
+          const press = b.before.pos.map((p) => C.pedal[p]);
+          let w = b.act[0].swap ? 3 : 0;
+          b.act.forEach((a, v) => {
+            var _a2;
+            if (a.d < 0) return;
+            const over = (_a2 = a.way.slice(1).map((i) => C.bridge[i]).find((q) => q && q < 16)) != null ? _a2 : 0;
+            if (over && press.some((p, i) => i !== v && p & over)) w = Math.max(w, 3);
+            if (!a.swap && a.to !== a.way.at(-1)) w = Math.max(w, 2.5);
+            if (v && a.way.slice(1).some((i) => C.gate[i])) w = Math.max(w, 1.5);
+            if (v && lead[a.src]) {
+              if (lead[a.src].bump && !a.bump) w = Math.max(w, 2);
+              if (!lead[a.src].bump && a.bump) w = Math.max(w, 1);
+            }
+          });
+          list.push({ w, t: t2 });
+        });
+        list.sort((a, b) => b.w - a.w || a.t - b.t);
+        const { t } = (_a = list.find((q) => honest(C, S, beats[q.t].before.pos))) != null ? _a : { t: 0 };
+        return { t, pos: beats[t].before.pos };
+      }
+      function why(C, S, u, path) {
+        const beats = trace(C, path, S);
+        const act = beats[0].act;
+        const me = act[0];
+        const dir = "往".concat(WAY[u], "。");
+        const say = (text) => dir + text;
+        const door = (i) => i >= 0 && (C.bridge[i] || C.gate[i]) && !open(C, i, S);
+        const used = (t) => {
+          var _a;
+          return (_a = beats[t]) == null ? void 0 : _a.act.some((a, v) => v && a.src === S.t && !a.bump);
+        };
+        if (me.swap && me.to === act[1].to) return say("你们俩同一拍踩上换位格，换了等于没换。");
+        if (act.some((a) => a.swap)) return say(C.swap[me.way.at(-1)] && !me.bump ? "踩上换位格，你们俩对调。" : "它这一拍踩上换位格，你们俩对调。");
+        if (C.hush[S.pos[0]]) return say(me.bump ? "站在休止格上按的，它听不见，正好等一拍。" : "在休止格上按的，它听不见，不会跟着你走。");
+        if (me.bump) {
+          const j = beats.findIndex((_, t) => t && used(t));
+          if (j > 0) return say("你走不动，可 ".concat(j, " 拍以后它走得动。"));
+          if (C.pedal[S.pos[0]]) return say("你站着不动，踏板就一直踩着。");
+          if (door(C.next[u][S.pos[0]])) return say("桥还断着。撞一下，等它通。");
+          return say("撞一下，等它一拍。");
+        }
+        if (me.to === me.from) return say("踩上旁边的记号格，又从脚下这个出来：人没动，这一步它照样学。");
+        if (me.to !== me.way.at(-1)) return say("踩上记号，你就到另一头了。");
+        if (me.way.slice(1).some((i) => C.bridge[i] || C.gate[i])) return say("桥正通着，趁现在过。");
+        if (C.pedal[me.to]) return say("去踩踏板。");
+        if (beats.every((b) => b.after.pos[0] === C.mark[0])) return say("站上你的靶子。");
+        if (me.way.length > 2) return say("会一直滑到头。");
+        const k = beats.findIndex((b, t) => t && b.act.some((a, v) => v && a.src === S.t && !a.bump && C.pedal[a.to]));
+        if (k > 0) return say("".concat(k, " 拍以后，它会照着这一步踩上踏板。"));
+        const ped = C.pedal[S.pos[0]] & ~pressed(C, beats[0].after.pos);
+        if (ped) return say("这里踩够了，可以走了。");
+        const loop = C.voices.length === 1 && C.voices[0].kind === "loop" ? C.voices[0].delay : 0;
+        return loop && S.t < loop ? say("这是它要学的第 ".concat(S.t + 1, " 步。")) : dir;
+      }
+      function rescue(C, stack, alive = 0) {
+        const at = (k) => k ? stack[k - 1].S : initial(C);
+        const dead = (k) => {
+          const r = solve(C, at(k), { maxDepth: 80, maxStates: 3e5 });
+          return r.len < 0 && !r.over;
+        };
+        if (!stack.length || !dead(stack.length)) return 0;
+        let lo = alive;
+        let hi = stack.length;
+        while (hi - lo > 1) {
+          const m = lo + hi >> 1;
+          if (dead(m)) hi = m;
+          else lo = m;
+        }
+        return stack.length - lo;
+      }
+      return { ask, keyBeat, why, rescue };
+    })();
+    $m["coach.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { initial, step, pressed, open, readAt } = $m["core.js"];
+      const { ask, keyBeat, why, rescue } = $m["hint.js"];
+      const { guide, arrows, stray, fits, TIPS } = $m["guide.js"];
+      const { cap } = $m["rows.js"];
+      const { G, go, $, button, sleep, say, touch, hand, early } = $m["state.js"];
+      const { store } = $m["store.js"];
+      const { LEVELS, nextAfter, levelOf, noteOf, led, solved } = $m["course.js"];
+      const { frameBoard } = $m["view.js"];
+      const rank = () => LEVELS.indexOf(levelOf(G.L.id));
+      let noteT = 0;
+      let heldTo = 0;
+      let lead = null;
+      let pushed = -1;
+      function note(text, now, before2 = null, key = -1) {
+        clearTimeout(noteT);
+        $("p-note").textContent = hand(text);
+        $("p-note").classList.toggle("now", now);
+        lead = before2;
+        pushed = key;
+        mark();
+        frameBoard(true);
+      }
+      function mark() {
+        var _a, _b, _c;
+        (_a = $("p-note").querySelector(".then")) == null ? void 0 : _a.remove();
+        if (lead === null || !led(G.L)) return;
+        const d = pushed >= 0 ? pushed : guided().includes("方框里") ? (_c = (_b = arrows(G.L.id, G.C, G.S)[0]) == null ? void 0 : _b[1]) != null ? _c : -1 : -1;
+        let k;
+        if (off()) {
+          k = document.createElement("kbd");
+          k.className = "keycap word";
+          k.textContent = touch() ? "退一步" : "Z";
+          k.onclick = () => go.undo();
+        } else if (d >= 0) {
+          k = cap(d);
+          k.onclick = () => go.press(d);
+        } else return;
+        const span = document.createElement("span");
+        span.className = "then";
+        span.append(hand(lead), k);
+        $("p-note").append(span);
+      }
+      const before = () => {
+        var _a, _b;
+        return G.stack.length ? (_b = (_a = G.stack.at(-2)) == null ? void 0 : _a.S) != null ? _b : initial(G.C) : null;
+      };
+      const guided = () => guide(G.L.id, G.C, G.S, before());
+      const off = () => led(G.L) && !!stray(G.C, G.S, before());
+      const advice = () => (rank() || G.S.t ? "" : "照方框里的箭头".concat(touch() ? "滑" : "按方向键", "，回声下一拍照着走。")) + guided();
+      function rest() {
+        const { L } = G;
+        if (L.for) {
+          note("", false);
+          return;
+        }
+        heldTo = 0;
+        note(led(L) ? advice() : noteOf(L), led(L) || !!L.note, "");
+        linger();
+      }
+      function caption(text) {
+        note(text, true);
+        $("p-note").classList.add("won");
+      }
+      function tip(...news) {
+        var _a;
+        const id = news.find((q) => q && !store.data.seen[q]);
+        if (!id) return false;
+        store.data.seen[id] = 1;
+        store.save();
+        const help = touch() ? "想不出来就点「提示」，一层一层给。" : "想不出来就按 H，提示一层一层给。";
+        note((_a = TIPS[id]) != null ? _a : help, true, TIPS[id] ? "接着按" : null);
+        heldTo = performance.now() + 2600;
+        noteT = setTimeout(rest, !TIPS[id] ? 15e3 : led(G.L) ? 3600 : 5200);
+        return true;
+      }
+      let nudgeT = 0;
+      let stuckT = 0;
+      const idle = (ms, f) => setTimeout(() => G.mode === "play" && !G.won && !G.busy && f(), ms);
+      function linger() {
+        clearTimeout(nudgeT);
+        clearTimeout(stuckT);
+        const n = rank();
+        if (n < 0 || !led(G.L) || G.won) return;
+        const bare = (f) => () => $("p-note").querySelector(".keycap") || f();
+        if (n === 0)
+          nudgeT = idle(
+            12e3,
+            bare(() => {
+              const [d, ...more] = ask(G.C, G.S).path;
+              if (!more.length) return;
+              note(advice(), true, "试试按", d);
+            })
+          );
+        if (n === 1 && !G.log.bumps) nudgeT = idle(12e3, () => tip("wall"));
+        stuckT = idle(
+          45e3,
+          bare(() => tip("stuck"))
+        );
+      }
+      let idleT = 0;
+      let level = 0;
+      let alive = 0;
+      let dead = false;
+      function forget() {
+        clearTimeout(idleT);
+        clearTimeout(nudgeT);
+        clearTimeout(stuckT);
+        $("p-note").classList.remove("won");
+        level = alive = 0;
+        dead = false;
+        $("b-dead").hidden = true;
+        closeHint();
+      }
+      function warn() {
+        const b = $("b-dead");
+        const back = G.stack.length - alive;
+        b.textContent = "这里走不通了，退 ".concat(back, " 步");
+        b.onclick = (e) => early(e) || rewind(back);
+        b.hidden = false;
+        frameBoard(true);
+      }
+      function watch(before2, moves) {
+        const { C, S } = G;
+        clearTimeout(idleT);
+        let told = false;
+        const lost = off();
+        if (moves) {
+          const a = pressed(C, before2.pos);
+          const b = pressed(C, S.pos);
+          const me = moves[0];
+          const door = me.bump ? C.next[me.d][me.from] : -1;
+          const mine = (q) => {
+            var _a;
+            return q.d >= 0 && ((_a = G.stack[q.src]) == null ? void 0 : _a.b.act[0].bump);
+          };
+          const n = rank();
+          const heeded = S.ear.at(-1) >= 0 && C.voices.some((f) => readAt(f, S.t - 1) >= 0);
+          const { log } = G;
+          log.steps++;
+          if (me.bump) log.bumps++;
+          told = !lost && tip(
+            moves.some((q, v) => v && mine(q) && !q.bump) && "knock",
+            n === 1 && moves.some((q, v) => v && mine(q) && q.bump) && "both",
+            door >= 0 && !open(C, door, before2) && open(C, door, S) && "late",
+            n && me.bump && heeded && "bump",
+            n === 1 && log.steps >= 4 && !log.bumps && "wall",
+            n > 2 && S.pos.some((p, v) => v && C.bridge[p] && C.bridge[p] < 16 && !(b & C.bridge[p])) && "stay",
+            n < 3 && log.steps >= 40 && "stuck"
+          );
+        }
+        const read = performance.now() > heldTo;
+        if (!told && (rank() < 3 ? lost || read : heldTo && read)) rest();
+        else {
+          mark();
+          linger();
+        }
+        if (dead && G.stack.length > alive) {
+          warn();
+          return;
+        }
+        if (dead) {
+          dead = false;
+          $("b-dead").hidden = true;
+          frameBoard(true);
+        }
+        alive = Math.min(alive, G.stack.length);
+        idleT = setTimeout(() => {
+          if (G.mode !== "play" || G.won || G.busy) return;
+          const back = rescue(C, G.stack, alive);
+          if (!back) {
+            alive = G.stack.length;
+            return;
+          }
+          alive = G.stack.length - back;
+          if (back < 6 && S.pos[0] !== C.mark[0] && rank() > 2) return;
+          dead = true;
+          warn();
+          say($("b-dead").textContent);
+        }, 900);
+      }
+      function rewind(n) {
+        return __async(this, null, function* () {
+          closeHint();
+          G.swapAt = performance.now();
+          const run = G.run;
+          const to = G.stack.length - n;
+          while (G.stack.length > to && run === G.run && !G.busy) {
+            go.undo();
+            yield sleep(45);
+          }
+        });
+      }
+      let boxAt = 0;
+      $("hint").addEventListener("click", (e) => e.detail && performance.now() - boxAt < 400 && e.stopPropagation(), true);
+      $("hint").addEventListener("click", (e) => {
+        if (e.detail) G.swapAt = performance.now();
+      });
+      function box(text, ...buttons) {
+        boxAt = performance.now();
+        $("hint-text").textContent = hand(text);
+        $("hint-row").replaceChildren(...buttons, button("知道了", closeHint));
+        $("hint").hidden = false;
+        G.dirty = 2;
+        frameBoard(true);
+      }
+      function closeHint() {
+        var _a;
+        if ((_a = G.scene) == null ? void 0 : _a.ghost) G.scene.ghost = null;
+        G.dirty = 2;
+        if ($("hint").hidden) return;
+        $("hint").hidden = true;
+        frameBoard(true);
+      }
+      function hint() {
+        const { C, S, L, scene } = G;
+        if (G.mode !== "play" || G.won || G.busy || L.for) return;
+        const r = ask(C, S);
+        if (r.len < 0) {
+          const n = rescue(C, G.stack, 0);
+          box(
+            n ? "从这里已经走不通了。" : "这里太绕了，我也没算出来。",
+            ...n ? [button("退 ".concat(n, " 步"), () => rewind(n), true)] : []
+          );
+          return;
+        }
+        const deeper = (t) => button(
+          t,
+          () => {
+            level++;
+            hint();
+          },
+          true
+        );
+        if (level === 0 && L.hint && fits(L, C, S, r.len)) {
+          box(L.hint, deeper("再说明白点"));
+          return;
+        }
+        if (level <= 1) {
+          level = 1;
+          const k = keyBeat(C, S, r.path);
+          if (k.t > 0) {
+            scene.ghost = k.pos;
+            box("让你们同时站到画虚线圈的地方。", deeper("告诉我下一步"));
+            return;
+          }
+          level = 2;
+        }
+        scene.ghost = null;
+        box(
+          why(C, S, r.path[0], r.path),
+          button(
+            "走这一步",
+            () => {
+              level = 2;
+              go.act(r.path[0]);
+            },
+            true
+          ),
+          button("整段走给我看", () => demo(r.path))
+        );
+      }
+      function demo(path) {
+        return __async(this, null, function* () {
+          const { C, scene } = G;
+          const home = G.S;
+          const stack = G.stack;
+          const run = G.run;
+          let S = home;
+          closeHint();
+          note("", false);
+          G.busy = G.demo = true;
+          G.demoAt = performance.now();
+          for (const u of path) {
+            const r = step(C, S, u);
+            S = r.S;
+            G.stack = [...G.stack, { S, b: { act: r.act }, think: 0 }];
+            G.S = S;
+            const now = performance.now();
+            scene.set(S, r.act, now);
+            G.stepAt = now;
+            go.queue();
+            go.count();
+            go.sound(r.act);
+            yield sleep(700);
+            if (run !== G.run) return;
+            if (!G.demo) break;
+          }
+          if (G.demo) yield sleep(700);
+          if (run !== G.run) return;
+          G.S = home;
+          G.stack = stack;
+          scene.set(home);
+          G.stepAt = -1e9;
+          go.queue();
+          go.count();
+          G.busy = G.demo = false;
+          rest();
+          const l = levelOf(G.L.id);
+          const other = nextAfter(l, solved(l));
+          G.plan = [...home.hist, ...path];
+          box(
+            "轮到你了。刚才的走法，淡淡地写在底下的谱上。",
+            button("再看一遍", () => demo(path)),
+            ...other ? [button("先去下一关", () => go.open(other))] : []
+          );
+        });
+      }
+      return { off, rest, caption, forget, watch, closeHint, hint };
+    })();
+    $m["play.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { DIRS, initial, step, won, pressed, heard, enter } = $m["core.js"];
+      const { createScene } = $m["scene.js"];
+      const { MODES, pickChord, voicing } = $m["music.js"];
+      const { INST, endParts } = $m["audio.js"];
+      const { G, go, $, opts, say, toBoard, thump } = $m["state.js"];
+      const { sayStep, sayBoard } = $m["say.js"];
+      const { store } = $m["store.js"];
+      const { LEVELS, deal, modeOf, inChapter, solved, led, numberOf, two, ruleOf, signOf } = $m["course.js"];
+      const { audio, strip, newSheet, show, frameBoard, paintBack, numberBox } = $m["view.js"];
+      const { pin } = $m["tags.js"];
+      const { due, practise, tell, pass } = $m["lesson.js"];
+      const { arrows } = $m["guide.js"];
+      const { lookOf, fieldOf, tuneOf, artOf, legs } = $m["piece.js"];
+      const { watch, rest, forget, closeHint, off } = $m["coach.js"];
+      const opening = (l) => l === (l.ch === "canon" ? LEVELS[1] : inChapter(l.ch)[0]) && !solved(l);
+      function open(_0) {
+        return __async(this, arguments, function* (l, { card = opening(l), first = due(l) } = {}) {
+          audio.quiet();
+          if (card && !(yield go.card(l))) return;
+          yield practise(first, l);
+          yield sheet(l);
+          store.data.last = l.id;
+          store.save();
+        });
+      }
+      const sheet = (l) => newSheet(
+        () => {
+          const d = deal(l);
+          Object.assign(G, {
+            L: d.L,
+            C: d.C,
+            skin: d.skin,
+            rows: d.rows,
+            tune: tuneOf(l, d),
+            art: artOf(l),
+            label: l.for ? "" : two(l)
+            // 练习没有号码
+          });
+          G.scene = createScene(G.C, G.look, G.skin);
+          if (l.for || LEVELS.indexOf(l) < 2) Object.assign(G.scene, { pace: 540, wall: 700 });
+          numberBox();
+          show("play");
+          start();
+          hud();
+          frameBoard();
+          paintBack();
+          toBoard();
+          say("".concat(l.for ? "" : "第 ".concat(numberOf(l), " 关，")).concat(l.name, "。").concat(sayRule(G.L)).concat(sayBoard(G.C, G.S)));
+        },
+        lookOf(l),
+        fieldOf(l)
+      );
+      const sayRule = (l) => l.for ? "" : [ruleOf(l), signOf(l), ""].filter((t, i) => t || i === 2).join("。");
+      function start() {
+        const { C, L, scene } = G;
+        Object.assign(G, {
+          S: initial(C),
+          stack: [],
+          won: false,
+          perform: -1,
+          onBeat: null,
+          stepAt: -1e9,
+          fresh: false,
+          plan: null,
+          chord: null,
+          dropped: null,
+          log: { tried: /* @__PURE__ */ new Set(), since: performance.now(), steps: 0, bumps: 0 }
+        });
+        strip.reset();
+        for (const u of store.half(L.id)) {
+          const r = step(C, G.S, u);
+          G.S = r.S;
+          G.stack.push({ S: r.S, b: { act: r.act }, think: 0 });
+          if (won(C, G.S)) {
+            G.S = initial(C);
+            G.stack = [];
+            break;
+          }
+        }
+        scene.paths = scene.ghost = null;
+        scene.glow = [0, 0, 0];
+        scene.set(G.S);
+        queue();
+        drone();
+        forget();
+        pin(L.for || !solved(L) ? L.tags : []);
+        G.tell = led(L) ? ["你按的", "回声走的：照着上面，慢一拍"] : [];
+        $("play").classList.remove("quiet");
+        $("band").classList.remove("quiet");
+        warm();
+      }
+      function warm() {
+        const { C, tune, skin } = G;
+        const jobs = [];
+        C.start.forEach((_, v) => {
+          for (let i = 0; i < C.n; i++) {
+            jobs.push([INST[skin[v]], tune.at(v, i)]);
+            for (let d = 0; d < 4; d++) jobs.push(["mute", tune.ghost(v, i, d)]);
+          }
+        });
+        jobs.push(...endParts(tune.end));
+        for (const c in MODES[modeOf(G.L)].chords) {
+          const { bass, pad } = voicing(modeOf(G.L), c);
+          jobs.push(["bass", bass], ...pad.map((m) => ["pad", m]));
+        }
+        audio.prepare(jobs);
+      }
+      function queue() {
+        const { C, S, scene } = G;
+        const press = pressed(C, S.pos);
+        scene.showNext = opts().arrows;
+        scene.queue = C.voices.map((f, i) => {
+          var _a;
+          const v = i + 1;
+          const d = heard(f, S.t, S.ear);
+          const n = (_a = f.stride) != null ? _a : 1;
+          return { v, d, n, stop: d >= 0 && !free(d, S.pos[v], press), wait: d < 0 && f.kind !== "tape" };
+        });
+        scene.trail = led(G.L) && !off() ? arrows(G.L.id, C, S) : [];
+        G.dirty = 2;
+      }
+      const free = (d, at, press) => enter(G.C, at, d, G.S, press) >= 0;
+      const changed = () => {
+        const q = LEVELS[LEVELS.findIndex((l) => l.id === G.L.id) - 1];
+        return (q == null ? void 0 : q.ch) === G.L.ch && ruleOf(q) !== ruleOf(G.L);
+      };
+      const line = (text) => {
+        const s = document.createElement("span");
+        s.textContent = text.replaceAll(" ", " ");
+        return s;
+      };
+      function hud() {
+        const { L } = G;
+        const soft = !!L.for;
+        for (const id of ["play", "band"]) $(id).classList.toggle("soft", soft);
+        $("lesson").hidden = !soft;
+        $("p-name").textContent = L.name;
+        $("p-no").textContent = soft ? "" : "第 ".concat(+G.label, " 关　");
+        $("p-rule").classList.toggle("new", !soft && changed());
+        $("p-rule").replaceChildren(...soft ? [] : ruleOf(L).split("；").map(line));
+        $("p-sign").replaceChildren(...soft || !signOf(L) ? [] : [line(signOf(L))]);
+        rest();
+        if (soft) tell();
+        count();
+      }
+      function count() {
+        const s = document.createElement("small");
+        s.textContent = "步";
+        $("p-count").replaceChildren(String(G.S.t), s);
+      }
+      const mayRun = (u) => !G.fresh && free(u, G.S.pos[0], pressed(G.C, G.S.pos));
+      function toward([x, y]) {
+        const { cells, next } = G.C;
+        const on = (cx, cy) => {
+          const [l, t] = G.cam.project(cx - 0.5, cy - 0.5);
+          const [r, b] = G.cam.project(cx + 0.5, cy + 0.5);
+          return x > l && x < r && y > t && y < b;
+        };
+        const [cap] = G.scene.trail;
+        if (cap) {
+          const [from, d] = cap;
+          const to = cells[next[d][from]];
+          if (on(to.x, to.y)) return d;
+        }
+        const me = cells[G.S.pos[0]];
+        return DIRS.findIndex(([dx, dy]) => on(me.x + dx, me.y + dy));
+      }
+      function act(u, now = performance.now()) {
+        if (G.mode !== "play" || G.won) return false;
+        const { C, L, tune, skin, scene } = G;
+        const before = G.S;
+        const { S, act: moves } = step(C, before, u);
+        const done = won(C, S);
+        G.S = S;
+        G.stack.push({ S, b: { act: moves }, think: now - G.log.since });
+        G.log.since = now;
+        G.dropped = null;
+        G.fresh = pressed(C, before.pos) !== pressed(C, S.pos) || !!C.pedal[S.pos[0]] || S.pos.some((p, v) => p === C.mark[v] && before.pos[v] !== p);
+        scene.set(S, moves, now);
+        G.stepAt = now;
+        G.nextOk = now + (moves.some((a) => a.swap || a.to !== a.way.at(-1)) ? 190 : 78);
+        queue();
+        count();
+        closeHint();
+        thump(moves[0].bump ? "medium" : "light");
+        audio.step(
+          moves.map((a, v) => {
+            const mute = a.bump && !done;
+            return { voice: skin[v], mute, d: a.d, midi: mute ? tune.ghost(v, a.from, a.d) : tune.at(v, a.to) };
+          }).filter((a) => a.d >= 0)
+        );
+        sounds(before);
+        say(sayStep(C, before, S, moves));
+        if (!done && S.t % 4 === 1) {
+          const near = G.stack.slice(-3).flatMap((q) => q.b.act.map((a, v) => tune.at(v, a.to)));
+          const c = pickChord(modeOf(L), near, G.chord);
+          G.chord = c.name;
+          audio.chord(c.pad, c.bass);
+        }
+        if (done) L.for ? pass() : go.win();
+        else keep(before, moves);
+        return moves[0].bump;
+      }
+      function keep(before, moves) {
+        if (G.L.for) {
+          tell();
+          return;
+        }
+        store.keep(G.L.id, G.S.hist);
+        watch(before, moves);
+      }
+      const drone = () => audio.pedal(pressed(G.C, G.S.pos), MODES[modeOf(G.L)].tonic - 12);
+      function sounds(before) {
+        const { C, S, L } = G;
+        const a = pressed(C, before.pos);
+        const b = pressed(C, S.pos);
+        if (a !== b) {
+          audio.fx(b & ~a ? "up" : "down", 0.4, { delay: 0.05 });
+          audio.pedal(b, MODES[modeOf(L)].tonic - 12);
+        }
+        S.pos.forEach((p, v) => {
+          if (p === C.mark[v] && before.pos[v] !== p) audio.fx("tick", 0.5, { delay: 0.07 });
+        });
+      }
+      const remember = (q) => q.b.act.forEach((a, v) => legs(a, v).forEach((e) => G.log.tried.add(e)));
+      function undo() {
+        var _a, _b;
+        if (G.mode !== "play" || G.busy || G.won) return;
+        G.pending.length = 0;
+        closeHint();
+        const { C, scene } = G;
+        if (!G.stack.length) {
+          if (!G.dropped) return;
+          G.stack = G.dropped;
+          G.dropped = null;
+          G.S = G.stack.at(-1).S;
+          scene.set(G.S);
+          queue();
+          count();
+          drone();
+          keep();
+          say("回到刚才那一步。");
+          return;
+        }
+        const top = G.stack.pop();
+        const before = G.S;
+        const now = performance.now();
+        remember(top);
+        G.S = (_b = (_a = G.stack.at(-1)) == null ? void 0 : _a.S) != null ? _b : initial(C);
+        G.fresh = false;
+        scene.back(G.S, top.b.act, now);
+        G.stepAt = -1e9;
+        G.nextOk = now + 60;
+        queue();
+        count();
+        audio.fx("tick", 0.35, { rate: 0.8 });
+        sounds(before);
+        keep();
+        say("退了一步。");
+      }
+      function restart() {
+        if (G.mode !== "play" || G.busy || G.won || !G.stack.length) return;
+        G.stack.forEach(remember);
+        G.dropped = G.stack;
+        G.stack = [];
+        G.S = initial(G.C);
+        G.pending.length = 0;
+        G.fresh = false;
+        G.scene.set(G.S);
+        strip.reset();
+        queue();
+        count();
+        drone();
+        audio.fx("paper", 0.35, { rate: 1.3 });
+        forget();
+        keep();
+        say("从头来。");
+      }
+      return { open, sheet, queue, count, mayRun, toward, act, undo, restart };
+    })();
+    $m["finish.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { initial, trace } = $m["core.js"];
+      const { compose } = $m["music.js"];
+      const { lap, passes, partsOf } = $m["audio.js"];
+      const { G, go, $, clamp, sleep, motion, toast, say, toBoard, thump } = $m["state.js"];
+      const { roll } = $m["host.js"];
+      const { FINE, savePicture, saveWave } = $m["files.js"];
+      const { store } = $m["store.js"];
+      const { LEVELS, CHAPTERS, nextAfter, encoreOf, isCoda, isExtra, numberOf, two, parOf, solved, modeOf } = $m["course.js"];
+      const { audio, newSheet, show, paintBack, hooks } = $m["view.js"];
+      const { beatAt } = $m["poster.js"];
+      const { pieceOf, print, fieldOf, legs } = $m["piece.js"];
+      const { forget, caption } = $m["coach.js"];
+      let shown = null;
+      let rerun = false;
+      const onward = (l) => isCoda(l.ch) ? null : nextAfter(l, rerun);
+      const nameOf = (l, nx) => {
+        const n = numberOf(nx) - numberOf(l);
+        return n === 1 || n === 2 && isExtra(LEVELS[numberOf(l)]) ? "下一关" : "去第 ".concat(numberOf(nx), " 关");
+      };
+      const here = () => LEVELS.find((l) => l.id === G.L.id);
+      function log(path) {
+        const end = /* @__PURE__ */ new Set();
+        trace(G.C, path).forEach((b) => b.act.forEach((a, v) => legs(a, v).forEach((e) => end.add(e))));
+        let t = 0;
+        let ms = 0;
+        G.stack.forEach((q, i) => {
+          if (q.think > ms) {
+            ms = q.think;
+            t = i;
+          }
+        });
+        return {
+          tried: [...G.log.tried].filter(
+            (e) => !end.has(e) && !end.has(Math.floor(e / 1e4) * 1e4 + e % 100 * 100 + Math.floor(e % 1e4 / 100))
+          ),
+          pause: ms > 3e3 ? [t, Math.min(3600, Math.round(ms / 1e3))] : null,
+          ...G.L.tape && { tape: G.L.echo.find((f) => f.keys).keys }
+        };
+      }
+      let skipped = false;
+      function skip() {
+        var _a;
+        skipped = true;
+        audio.stop();
+        (_a = G.release) == null ? void 0 : _a.call(G);
+      }
+      function win() {
+        return __async(this, null, function* () {
+          const run = G.run;
+          const live = () => run === G.run;
+          const { C, L, tune, skin, scene } = G;
+          const path = [...G.S.hist];
+          const l = here();
+          G.won = true;
+          G.wonAt = performance.now();
+          skipped = false;
+          G.pending.length = 0;
+          thump("heavy");
+          scene.queue = scene.trail = [];
+          forget();
+          rerun = solved(l);
+          store.solve(l.id, path, log(path));
+          const novice = LEVELS.filter(solved).length <= 3;
+          if (novice) caption("你们俩同时站上了靶子：过关！");
+          audio.pedal(0);
+          audio.land(tune.end);
+          $("play").classList.add("quiet");
+          $("band").classList.add("quiet");
+          $("desk").inert = true;
+          toBoard();
+          const nx = onward(l);
+          const b = $("b-next");
+          b.textContent = nx ? nameOf(l, nx) : "海报";
+          b.hidden = false;
+          say("对上了，过关。");
+          yield sleep(110);
+          if (!live()) return;
+          audio.fx("register", 0.85);
+          scene.glow = C.mark.map(() => 1);
+          if (motion()) scene.burst = performance.now();
+          G.dirty = 2;
+          yield sleep(novice && !skipped ? 1500 : 520);
+          if (!live()) return;
+          const score = compose(C, path, modeOf(L), tune, skin);
+          const beats = trace(C, path);
+          audio.prepare(partsOf(score));
+          if (motion() && !skipped) {
+            const gap = Math.min(26, 320 / path.length);
+            for (let i = G.stack.length - 1; i >= 0; i--) {
+              scene.back(i ? G.stack[i - 1].S : initial(C), G.stack[i].b.act, performance.now(), gap + 6);
+              G.dirty = 3;
+              yield sleep(gap);
+              if (!live()) return;
+            }
+          }
+          if (document.hidden) {
+            while (document.hidden) yield sleep(200);
+            yield sleep(400);
+            if (!live()) return;
+          }
+          if (novice && !skipped) caption("你刚才按的每一下，都是一个音。连起来听一遍：");
+          if (!skipped) yield perform(score, beats);
+          if (!live()) return;
+          G.onBeat = null;
+          yield poster(l);
+        });
+      }
+      function perform(score, beats) {
+        const { C, scene } = G;
+        const P = audio.perform(score);
+        const clock = P ? () => audio.time : () => performance.now() / 1e3;
+        const t0 = P ? P.t0 : clock() + 0.1;
+        const b = P ? P.beat : 30 / score.bpm;
+        const laps = passes(score);
+        const len = lap(score);
+        let at = -1;
+        let pass = 0;
+        const fresh = (p) => {
+          scene.set(initial(C));
+          scene.paths = C.start.map(() => []);
+          scene.queue = [];
+          at = -1;
+          pass = p;
+        };
+        fresh(0);
+        return new Promise((done) => {
+          G.release = done;
+          G.onBeat = (now) => {
+            const all = (clock() - t0) / b;
+            const p = clamp(Math.floor(all / len), 0, laps - 1);
+            const x = all - p * len;
+            const k = Math.floor(x);
+            if (p !== pass) fresh(p);
+            while (at < Math.min(k, beats.length - 1)) {
+              const q = beats[++at];
+              scene.set(q.after, q.act, now, Math.min(170, b * 800), b * 960);
+              q.act.forEach((a, v) => {
+                for (let i = 1; i < a.way.length; i++) scene.paths[v].push([a.way[i - 1], a.way[i], now + (i - 1) * 60]);
+              });
+              G.dirty = 3;
+            }
+            G.perform = clamp(x, 0, beats.length - 1e-3);
+            G.dirty = 2;
+            if (p === laps - 1 && k >= beats.length + 2) {
+              G.onBeat = null;
+              done();
+            }
+          };
+        });
+      }
+      function poster(l, gallery = false) {
+        return __async(this, null, function* () {
+          if (gallery) audio.quiet();
+          const p = pieceOf(l);
+          const parts = partsOf(p.score);
+          if (gallery) audio.prepare(parts);
+          const rec = store.data.solved[l.id];
+          const nx = onward(l);
+          const extra = gallery ? null : isCoda(l.ch) ? nextAfter(l) : encoreOf(l);
+          const look = p.look;
+          shown = { ...p, gallery };
+          head = null;
+          yield newSheet(
+            () => {
+              G.perform = -1;
+              show("win");
+              $("win").setAttribute("aria-label", gallery ? "海报" : "过关");
+              paintBack();
+              $("w-name").textContent = l.name;
+              const n = LEVELS.filter(solved).length;
+              const first = !gallery && n === 1;
+              $("win").classList.toggle("few", !gallery && n <= 3);
+              $("w-stat").textContent = "".concat(first ? "你的走法，印成了这张海报。\n" : "").concat(rec.n, " 步，").concat(rec.n <= parOf(l) ? "没有更短的了" : "最短是 ".concat(parOf(l), " 步"), "。");
+              $("w-next").textContent = gallery ? "重玩这关" : nx ? nameOf(l, nx) : "整卷连起来听";
+              $("w-wall").hidden = !gallery;
+              $("w-again").hidden = gallery;
+              $("w-extra").hidden = !extra || extra === nx;
+              $("w-extra").textContent = !extra ? "" : isCoda(l.ch) ? "接着玩「".concat(CHAPTERS[extra.ch].name, "」") : "加演 ".concat(two(extra), "，难一点");
+              $("w-sheet").replaceChildren();
+              $("w-next").focus({ preventScroll: true });
+              const runs = !motion() ? [[1, 1, 1]] : look.three ? [
+                [0, 1, 0],
+                [1, 1, 0],
+                [1, 1, 1]
+              ] : [
+                [0, 1, 1],
+                [1, 1, 1]
+              ];
+              const run = G.run;
+              (() => __async(null, null, function* () {
+                for (const reveal of runs) {
+                  if (run !== G.run) return;
+                  const c = print(p, 900, { reveal, dpr: 1.6 });
+                  roll($("w-sheet"), c, motion() ? 420 : 0);
+                  audio.fx("roller", 0.4);
+                  if (motion()) yield sleep(300);
+                }
+                for (let i = 0; gallery && run === G.run && !audio.ready(parts) && i < 80; i++) yield sleep(60);
+                if (gallery && document.hidden) {
+                  while (document.hidden && run === G.run) yield sleep(200);
+                  yield sleep(400);
+                }
+                if (gallery && run === G.run && !audio.playing) replay();
+              }))();
+            },
+            look,
+            fieldOf(l)
+          );
+        });
+      }
+      const redo = () => $("w-sheet").replaceChildren(print(shown, 900, { dpr: 1.6 }));
+      function next() {
+        if (G.mode !== "win") {
+          const nx2 = onward(here());
+          nx2 ? go.open(nx2) : skip();
+          return;
+        }
+        const nx = onward(shown.l);
+        if (shown.gallery) again();
+        else if (nx) go.open(nx);
+        else go.suite(CHAPTERS[shown.l.ch].vol);
+      }
+      const forward = () => shown.gallery || next();
+      const again = () => go.open(shown.l, { card: false });
+      const encore = () => go.open(isCoda(shown.l.ch) ? nextAfter(shown.l) : encoreOf(shown.l));
+      const leave = () => shown.gallery ? go.wall() : go.title();
+      let head = null;
+      function replay() {
+        const P = audio.perform(shown.score);
+        head = P && { ...P, lap: lap(shown.score), laps: passes(shown.score), T: shown.beats.length };
+      }
+      hooks.frame.push(() => {
+        const e = $("w-head");
+        const at = head && G.mode === "win" && audio.playing ? (audio.time - head.t0) / head.beat : -1;
+        const x = head ? at - Math.min(head.laps - 1, Math.floor(at / head.lap)) * head.lap : 0;
+        e.hidden = at < 0 || x > head.T - 0.3;
+        if (!e.hidden) e.style.left = "".concat(beatAt(x, head.T) * 100, "%");
+      });
+      const title = (p) => "对位-".concat(two(p.l), "-").concat(p.l.name);
+      const picture = () => savePicture(print(shown, FINE.poster, { dpr: 2.7 * FINE.poster / 1600 }), title(shown) + ".png");
+      const wave = (b) => record(b, [shown.score], title(shown) + ".wav");
+      function record(b, scores, name) {
+        return __async(this, null, function* () {
+          const text = b.textContent;
+          const held = document.activeElement === b;
+          b.textContent = "正在录…";
+          b.disabled = true;
+          try {
+            saveWave(yield audio.wav(scores), name);
+          } catch (e) {
+            toast("这个浏览器录不了音频");
+          } finally {
+            b.textContent = text;
+            b.disabled = false;
+            if (held && document.activeElement === document.body) b.focus({ preventScroll: true });
+          }
+        });
+      }
+      return { skip, win, perform, poster, redo, next, forward, again, encore, leave, replay, picture, wave, record };
+    })();
+    $m["suite.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { timeline, length, partsOf } = $m["audio.js"];
+      const { LOOKS } = $m["looks.js"];
+      const { G, go, $, clamp, sleep, motion, say, toast } = $m["state.js"];
+      const { roll, rim } = $m["host.js"];
+      const { FINE, savePicture } = $m["files.js"];
+      const { store } = $m["store.js"];
+      const { CHAPTERS, VOLUMES, inVolume, codaOf, nextAfter } = $m["course.js"];
+      const { audio, strip, newSheet, show, paintBack, dress, hooks } = $m["view.js"];
+      const { pieceOf, thumb, copyOf } = $m["piece.js"];
+      const { record } = $m["finish.js"];
+      let U = null;
+      const current = () => U;
+      function suite(vol = 0) {
+        return __async(this, null, function* () {
+          const items = inVolume(vol).filter((l) => store.path(l.id)).map((l) => pieceOf(l));
+          if (!items.length) {
+            go.title();
+            return;
+          }
+          const line = timeline(items.map((q) => q.score));
+          items.forEach((q, i) => Object.assign(q, line[i]));
+          const back = G.mode === "suite" ? U == null ? void 0 : U.back : G.mode === "wall";
+          audio.unlock();
+          audio.quiet();
+          for (const q of items) audio.prepare(partsOf(q.score));
+          const me = U = {
+            vol,
+            items,
+            k: -1,
+            sent: 0,
+            chain: null,
+            // 接上了声卡
+            clock: null,
+            // 开演以后才有：接上声卡就看声卡的钟，没接上看 own
+            own: 0,
+            last: 0,
+            wait: 1.5,
+            // 声卡还没醒，最多等它这么多秒
+            t0: 0.5,
+            end: line.at(-1).t0 + length(line.at(-1).score) - 1.2,
+            cells: [],
+            done: false,
+            second: false,
+            back
+          };
+          yield newSheet(
+            () => {
+              show("suite");
+              paintBack();
+              $("s-coda").hidden = true;
+              $("s-stop").hidden = false;
+              $("s-title").textContent = back ? "回海报墙" : "回标题";
+              U.cells = items.map(() => document.createElement("i"));
+              $("s-hang").replaceChildren(...U.cells);
+              hang();
+              strip.reset();
+            },
+            LOOKS.canon,
+            "dark"
+          );
+          const run = G.run;
+          yield sleep(500);
+          if (U !== me || run !== G.run || G.mode !== "suite") return;
+          U.clock = () => me.chain ? audio.time : me.own;
+        });
+      }
+      function plug() {
+        var _a, _b;
+        U.chain = audio.chain();
+        U.sent = Math.max(0, U.k);
+        U.t0 = audio.time + 0.5 - ((_b = (_a = U.items[U.k]) == null ? void 0 : _a.t0) != null ? _b : 0);
+      }
+      function hang() {
+        if (!U || G.mode !== "suite") return;
+        const n = U.items.length;
+        const foot = $("s-coda").hidden ? G.band : $("s-coda").offsetHeight;
+        $("s-hang").style.bottom = foot + "px";
+        const W = G.W - 48;
+        const H = G.H - foot - Math.max(0, rim.under - 16) - 48;
+        let best = { w: 0 };
+        for (let c = 1; c <= n; c++) {
+          const g = 10;
+          const r = Math.ceil(n / c);
+          const w = Math.min((W - g * (c - 1)) / c, (H - g * (r - 1)) / r * 5 / 7, 230);
+          if (w > best.w + 0.5) best = { w, c, g };
+        }
+        const st = $("s-hang").style;
+        const rows = Math.ceil(n / best.c);
+        st.setProperty("--n", best.c);
+        st.setProperty("--w", Math.floor(best.w) + "px");
+        st.setProperty("--g", best.g + "px");
+        const h = best.w * 1.4;
+        const all = rows * h + (rows - 1) * best.g;
+        const room = rows > 1 ? (H + 48 + all) / 2 : H + 48;
+        st.setProperty("--z", Math.min(clamp(250 / best.w, 1.35, 4.4), (room - 8) / h));
+        U.cells.forEach((e, i) => {
+          e.style.transformOrigin = "".concat(best.c > 1 ? i % best.c / (best.c - 1) * 100 : 50, "% ").concat(rows > 1 ? Math.floor(i / best.c) / (rows - 1) * 100 : 50, "%");
+        });
+      }
+      hooks.layout.push(hang);
+      hooks.frame.push(() => {
+        var _a, _b, _c;
+        if (G.mode !== "suite" || G.shownAt === Infinity || !(U == null ? void 0 : U.clock) || U.done) return;
+        const now = performance.now();
+        const dt = Math.min(0.1, (now - U.last) / 1e3);
+        U.last = now;
+        if (!U.chain && audio.on) plug();
+        if (!U.chain && (U.wait -= dt) < 0) U.own += dt;
+        const t = U.clock() - U.t0;
+        while (U.sent < U.items.length && U.items[U.sent].t0 < t + 1.2) {
+          const q = U.items[U.sent++];
+          if (q.t0 > t - 0.05) (_a = U.chain) == null ? void 0 : _a.add(q.score, U.t0 + q.t0, q.link);
+        }
+        const k = Math.max(
+          U.k,
+          U.items.findLastIndex((q) => q.t0 <= t)
+        );
+        if (k !== U.k && k >= 0) {
+          (_b = U.cells[U.k]) == null ? void 0 : _b.classList.replace("now", "done");
+          for (let i = Math.max(0, U.k); i < k; i++) {
+            if (i === U.k && U.second) continue;
+            stamp(i, true);
+            U.cells[i].className = "done";
+          }
+          U.k = k;
+          if (U.items[k].look !== G.look) {
+            dress(U.items[k].look);
+            paintBack();
+          }
+          strip.reset();
+          U.cells[k].classList.add("now");
+          stamp(k, false);
+          U.second = false;
+        }
+        if (k >= 0) {
+          const q = U.items[k];
+          const b = (t - q.t0) / q.beat;
+          if (!U.second && b >= Math.min(q.beats.length - 1, (_c = q.L.echo[0].delay) != null ? _c : 1)) {
+            U.second = true;
+            stamp(k, true);
+          }
+          strip.draw({
+            C: q.C,
+            beats: q.beats,
+            look: q.look,
+            skin: q.skin,
+            rows: q.rows,
+            perform: clamp(b, 0, q.beats.length - 1e-3),
+            pad: $("s-stop").offsetWidth + 24
+          });
+        }
+        if (t > U.end) finish();
+      });
+      function stamp(i, full, quick = false) {
+        const q = U.items[i];
+        const c = full ? copyOf(thumb(q.l)) : thumb(q.l, 420, { reveal: [1, 0, q.look.night ? 1 : 0] });
+        roll(U.cells[i], c, !quick && motion() ? 360 : 0);
+        if (!quick) audio.fx("roller", 0.16);
+      }
+      const reprint = () => U.cells.forEach((e, i) => {
+        if (!e.firstChild) return;
+        e.replaceChildren();
+        stamp(i, i < U.k || U.second || U.done, true);
+      });
+      function rush() {
+        if (!(U == null ? void 0 : U.clock) || U.done || G.mode !== "suite") return;
+        audio.stop();
+        const me = U;
+        const todo = U.items.map((_, i) => i).filter((i) => i > U.k || i === U.k && !U.second);
+        for (const e of U.cells) e.className = "done";
+        U.k = U.items.length;
+        finish();
+        const work = () => {
+          const t0 = performance.now();
+          while (todo.length && performance.now() - t0 < 12) stamp(todo.shift(), true, true);
+          if (todo.length && U === me && G.mode === "suite") setTimeout(work, 8);
+        };
+        work();
+      }
+      let asked = -1e9;
+      function nudge() {
+        if (!(U == null ? void 0 : U.clock) || U.done) return;
+        const t = performance.now() - asked;
+        if (t > 350 && t < 4e3) return rush();
+        if (t >= 4e3) {
+          asked = performance.now();
+          toast("再点一下，剩下的直接印完");
+        }
+      }
+      function finish() {
+        var _a;
+        U.done = true;
+        (_a = U.cells[U.k]) == null ? void 0 : _a.classList.replace("now", "done");
+        audio.fx("register", 0.8);
+        dress(LOOKS.canon);
+        paintBack();
+        const n = U.items.reduce((s, q) => s + q.path.length, 0);
+        const sec = Math.round(U.end);
+        $("s-text").textContent = "".concat(U.items.length, " 首连起来 ").concat(sec > 59 ? Math.floor(sec / 60) + " 分 " : "").concat(sec % 60, " 秒，一共走了 ").concat(n, " 步。");
+        say($("s-text").textContent);
+        const nx = U.back ? null : nextAfter(codaOf(U.vol));
+        $("s-next").hidden = !nx;
+        $("s-next").textContent = nx ? "接着玩「".concat(CHAPTERS[nx.ch].name, "」") : "";
+        $("s-title").classList.toggle("big", !nx);
+        $("band").hidden = true;
+        $("s-coda").hidden = false;
+        hang();
+        const me = U;
+        setTimeout(() => U === me && G.mode === "suite" && $(nx ? "s-next" : "s-title").focus(), 400);
+      }
+      const home = () => U.back ? go.wall() : go.title();
+      const onto = () => go.open(nextAfter(codaOf(U.vol)));
+      function wallPicture() {
+        const n = U.items.length;
+        const c = Math.ceil(Math.sqrt(n * 1.9));
+        const r = Math.ceil(n / c);
+        const w = Math.min(FINE.wall, Math.floor(FINE.side / (c * 1.08 + 0.08)));
+        const h = w * 1.4;
+        const g = Math.round(w * 0.08);
+        const o = document.createElement("canvas");
+        o.width = c * w + (c + 1) * g;
+        o.height = r * h + (r + 1) * g;
+        const x = o.getContext("2d");
+        x.fillStyle = LOOKS.canon.css.ink;
+        x.fillRect(0, 0, o.width, o.height);
+        U.items.forEach((q, i) => x.drawImage(thumb(q.l), g + i % c * (w + g), g + Math.floor(i / c) * (h + g), w, h));
+        savePicture(o, "对位-".concat(VOLUMES[U.vol].name, ".png"));
+      }
+      const wallWave = (b) => record(
+        b,
+        U.items.map((q) => q.score),
+        "对位-".concat(VOLUMES[U.vol].name, ".wav")
+      );
+      return { current, suite, reprint, rush, nudge, home, onto, wallPicture, wallWave };
+    })();
+    $m["modal.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { G, $ } = $m["state.js"];
+      const HOME = { title: "t-go", win: "w-next", wall: "l-back" };
+      const all = [...document.querySelectorAll(".modal")];
+      let opener = null;
+      const lifted = () => all.find((m) => !m.hidden);
+      function lay(id, on) {
+        var _a;
+        const m = $(id);
+        if (m.hidden !== on) return false;
+        G.demo = false;
+        m.hidden = !on;
+        G.swapAt = performance.now();
+        for (const n of document.body.children) if (n !== m && n.id !== "live" && n.id !== "toast") n.inert = on;
+        if (on) opener = document.activeElement;
+        else {
+          const back = (opener == null ? void 0 : opener.offsetWidth) && (opener.id !== "board" || G.mode === "play") ? opener : $((_a = HOME[G.mode]) != null ? _a : "board");
+          back.focus({ preventScroll: true });
+        }
+        return true;
+      }
+      for (const m of all)
+        m.addEventListener(
+          "click",
+          (e) => {
+            if (!e.detail || performance.now() - G.swapAt >= 400) {
+              if (e.target === m) lay(m.id, false);
+              return;
+            }
+            G.swapAt = performance.now();
+            e.preventDefault();
+            e.stopPropagation();
+          },
+          true
+        );
+      return { lifted, lay };
+    })();
+    $m["tiles.js"] = (() => {
+      const square = (g, e) => g.fillRect(-e, -e, 2 * e, 2 * e);
+      const dot = (g, x, y, r) => {
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      };
+      const line = (g, w, ...pts) => {
+        g.lineWidth = w;
+        g.beginPath();
+        pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+        g.stroke();
+      };
+      const corners = (g, e) => {
+        for (const [i, j] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+          g.beginPath();
+          g.moveTo(i * e, j * e);
+          g.lineTo(i * (e - 0.25), j * e);
+          g.lineTo(i * e, j * (e - 0.25));
+          g.fill();
+        }
+      };
+      const hole = (g) => {
+        for (let k = -2; k < 3; k++)
+          for (const s of [-1, 1]) {
+            const a = Math.max(-0.42, k * 0.19 - 0.055);
+            const n = Math.min(0.42, k * 0.19 + 0.055) - a;
+            g.fillRect(a, s * 0.4 - 0.025, n, 0.05);
+            g.fillRect(s * 0.4 - 0.025, a, 0.05, n);
+          }
+      };
+      const brick = (f) => (g, lit, dark) => {
+        square(g, 0.48);
+        g.fillStyle = lit;
+        square(g, 0.435);
+        g.fillStyle = g.strokeStyle = dark;
+        f(g, lit);
+      };
+      const TILES = {
+        t4: [
+          brick((g, lit) => {
+            square(g, 0.37);
+            g.fillStyle = lit;
+            corners(g, 0.32);
+          }),
+          (g) => (hole(g), corners(g, 0.33))
+        ],
+        i4: [
+          brick((g) => {
+            g.lineWidth = 0.045;
+            g.strokeRect(-0.34, -0.34, 0.68, 0.68);
+            corners(g, 0.35);
+          })
+        ],
+        t13: [
+          brick((g) => {
+            g.lineWidth = 0.035;
+            g.strokeRect(-0.36, -0.36, 0.72, 0.72);
+            g.fillRect(-0.25, 0.05, 0.5, 0.05);
+            g.fillRect(-0.15, -0.09, 0.3, 0.14);
+          })
+        ],
+        t14: [(g) => (hole(g), dot(g, -0.14, 0, 0.09), dot(g, 0.14, 0, 0.09))],
+        t15: [
+          brick((g) => {
+            for (const y of [-0.27, -0.09, 0.09, 0.27])
+              line(g, 0.06, ...Array.from({ length: 21 }, (_, i) => [i * 0.037 - 0.37, y - 0.045 * Math.sin((i * 0.037 - 0.37) * 13)]));
+          })
+        ],
+        t16: [brick((g) => [-0.24, 0.05].forEach((x) => line(g, 0.1, [x, -0.27], [x + 0.21, 0], [x, 0.27])))],
+        t17: [
+          brick((g, lit) => {
+            dot(g, 0, 0, 0.4);
+            g.fillStyle = g.strokeStyle = lit;
+            g.lineWidth = 0.075;
+            for (const s of [-1, 1]) {
+              g.beginPath();
+              g.arc(0, s * 0.11, 0.11, s < 0 ? 0 : Math.PI, s < 0 ? Math.PI / 2 : -Math.PI / 2, true);
+              g.stroke();
+              dot(g, s * 0.25, s * 0.04, 0.05);
+            }
+            line(g, 0.06, [-0.18, 0.22], [0.18, -0.22]);
+          })
+        ],
+        t18: [
+          brick((g) => {
+            for (const s of [-1, 1]) {
+              g.fillRect(s < 0 ? -0.34 : -0.14, s * 0.18 - 0.045, 0.48, 0.09);
+              g.beginPath();
+              g.moveTo(-s * 0.38, s * 0.18);
+              g.lineTo(-s * 0.14, s * 0.18 - 0.15);
+              g.lineTo(-s * 0.14, s * 0.18 + 0.15);
+              g.fill();
+            }
+          })
+        ]
+      };
+      const wide = (id) => TILES[id] ? TILES[id].length * 1.08 - 0.08 : 0;
+      function tiles(g, id, u, { css, night }) {
+        const [lit, dark] = night ? [css.ink, css.paper] : [css.paper, css.ink];
+        TILES[id].forEach((f, i) => {
+          g.save();
+          g.translate(u * (i * 1.08 + 0.5), u / 2);
+          g.scale(u, u);
+          g.fillStyle = g.strokeStyle = css.ink;
+          f(g, lit, dark);
+          g.restore();
+        });
+      }
+      return { wide, tiles };
+    })();
+    $m["demo.js"] = (() => {
+      const { now } = $m["plat.js"];
+      const { document } = $m["dom.js"];
+      const { box } = $m["box.js"];
+      const { hooks } = $m["view.js"];
+      const { G } = $m["state.js"];
+      const { tiles, wide } = $m["tiles.js"];
+      const U = 52;
+      const at = ({ x, y }) => [x * U + U / 2, y * U * 0.8 + U / 2];
+      let C = null;
+      let from = [];
+      let to = [];
+      let since = 0;
+      let next = false;
+      const board = () => document.getElementById("h-board");
+      function stage(c) {
+        C = c;
+        board().sketch = paint;
+        board().tall = (c.h * 0.8 + 0.2) / c.w;
+      }
+      function icon(id) {
+        if (!wide(id)) return [];
+        const e = document.createElement("i");
+        e.className = "tile";
+        e.wide = wide(id);
+        e.sketch = (g, n) => {
+          g.save();
+          g.translate(n.x, n.y);
+          tiles(g, id, n.h, G.look);
+          g.restore();
+        };
+        return [e];
+      }
+      const spot = (v) => {
+        const t = document.documentElement.cls.has("still") ? 1 : Math.min(1, (now() - since) / 220);
+        const e = 1 - (1 - t) ** 2;
+        return [0, 1].map((i) => {
+          var _a, _b;
+          return ((_a = from[v]) != null ? _a : to[v])[i] + (to[v][i] - ((_b = from[v]) != null ? _b : to[v])[i]) * e;
+        });
+      };
+      function pose(c, pos, arrow) {
+        from = to.length ? [spot(0), spot(1)] : [];
+        to = pos.slice(0, 2).map((p) => at(c.cells[p]));
+        since = now();
+        next = arrow;
+        board().stain();
+      }
+      hooks.frame.push(() => !document.getElementById("help").hidden && now() - since < 300 && board().stain());
+      const ring = (g, x, y, r, w, color, fill) => {
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        if (fill) g.fillStyle = fill, g.fill();
+        if (!w) return;
+        g.lineWidth = w;
+        g.strokeStyle = color;
+        g.stroke();
+      };
+      function paint(g, n, c) {
+        if (!C || !to.length) return;
+        const k = n.w / (C.w * U);
+        g.save();
+        g.translate(n.x, n.y);
+        g.scale(k, k);
+        for (const q of C.cells) {
+          const [x, y] = at(q);
+          box(g, x - U / 2 + 2, y - U / 2 + 2, U - 4, U - 4, 5, "#f4f7f9");
+        }
+        C.mark.slice(0, 2).forEach((p, v) => {
+          const [x, y] = at(C.cells[p]);
+          const color = v ? "#1b45d6" : "#ff4655";
+          ring(g, x, y, v ? 15 : 10, 2.2, color);
+          g.beginPath();
+          g.moveTo(x - 20, y);
+          g.lineTo(x + 20, y);
+          g.moveTo(x, y - 20);
+          g.lineTo(x, y + 20);
+          g.stroke();
+        });
+        const [ex, ey] = spot(1);
+        ring(g, ex, ey, 15, 7, "#1b45d6", "#f4f7f9");
+        if (next) {
+          g.beginPath();
+          g.moveTo(ex - 4, ey - 6);
+          g.lineTo(ex + 6, ey);
+          g.lineTo(ex - 4, ey + 6);
+          g.closePath();
+          g.fillStyle = "#1b1347";
+          g.fill();
+        }
+        const [mx, my] = spot(0);
+        ring(g, mx, my, 11, 0, "", "#ff4655");
+        g.restore();
+      }
+      return { stage, icon, pose };
+    })();
+    $m["title.js"] = (() => {
+      const performance = { now: $m["plat.js"].now };
+      const { compile, initial, step, won, DIRS } = $m["core.js"];
+      const { camera } = $m["press.js"];
+      const { YOU, ECHO, letteringWidth } = $m["letter.js"];
+      const { G, clamp, motion } = $m["state.js"];
+      const C = compile({
+        grid: ["    ...", "       ", "...    "],
+        echo: [{ kind: "canon", delay: 1 }],
+        start: [
+          [0, 2],
+          [4, 0]
+        ],
+        mark: [
+          [2, 2],
+          [6, 0]
+        ]
+      });
+      const CELL = 30.25;
+      const PX = 100;
+      let S = null;
+      let act = null;
+      let t0 = -1e9;
+      const tops = [
+        [0, 0],
+        [0, 0]
+      ];
+      const solvedTitle = () => won(C, S);
+      function reset(done) {
+        S = done ? { ...initial(C), pos: [...C.mark] } : initial(C);
+        act = null;
+        t0 = -1e9;
+        G.dirty = 2;
+      }
+      const place = () => {
+        const size = Math.min(G.W * 0.3, G.H * 0.42);
+        return { size, x: (G.W - letteringWidth(size)) / 2, y: G.H * 0.19 };
+      };
+      function move(d) {
+        const r = step(C, S, d);
+        S = r.S;
+        act = r.act;
+        t0 = performance.now();
+        G.dirty = 3;
+      }
+      const skew = (v) => v > 1 || (S == null ? void 0 : S.pos[v]) === C.mark[v] ? [0, 0] : v ? [12, -7] : [-12, 7];
+      function pieces(now) {
+        const { size, x, y } = place();
+        const k = size / 100;
+        const t = motion() ? clamp((now - t0) / 140) : 1;
+        const e = 1 - (1 - t) ** 3;
+        const out = [];
+        const over = [];
+        if (t < 1) G.dirty = 2;
+        const put = (X, Y, r, half, a, b, kind, to = out) => to.push(X / PX, Y / PX, 0, 0, r / PX, r / PX, half / PX, 0, a, b, 0, 1, kind, 0, 0, 0);
+        [YOU, ECHO].forEach((q, v) => {
+          const at = (i) => C.cells[i].x - C.cells[C.mark[v]].x;
+          const a = act == null ? void 0 : act[v];
+          let c = at(S.pos[v]);
+          let up = 0;
+          if (a && a.d >= 0 && !a.bump) {
+            c = at(a.from) + (at(a.to) - at(a.from)) * e;
+          } else if (a && a.d >= 0) {
+            const s = Math.sin(t * Math.PI) * 0.2;
+            c += DIRS[a.d][0] * s;
+            up = DIRS[a.d][1] * s;
+          }
+          const X = x + (q.x + c * CELL) * k;
+          const Y = y + (q.y + up * CELL) * k;
+          const r = q.r * k;
+          tops[v] = [X, Y - r];
+          if (!v) {
+            put(X, Y, r + 3, 0, 0, 0, 0);
+            put(X, Y, r, 0, 1, 0, 0);
+          } else {
+            const w = (q.r - q.hole) * k;
+            put(X, Y, r, w / 2, 0, 1, 1, over);
+          }
+        });
+        const cam = camera({ cx: G.W / 2 / PX, cy: G.H / 2 / PX, scale: PX, tilt: 0, w: G.W, h: G.H });
+        cam.bounds = [-1, -1, 1, 1];
+        return { decals: new Float32Array(out), overs: new Float32Array(over), cam };
+      }
+      return { tops, solvedTitle, reset, place, move, skew, pieces };
+    })();
+    $m["screens.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const { G, go, $, opts, sleep, toBoard, early, touch, toast, motion, hushed } = $m["state.js"];
+      const { want, cv, ratio, mount, shakes } = $m["host.js"];
+      const { lay } = $m["modal.js"];
+      const { due } = $m["lesson.js"];
+      const { LESSONS } = $m["lessons.js"];
+      const { icon } = $m["demo.js"];
+      const { LOOKS } = $m["looks.js"];
+      const { store } = $m["store.js"];
+      const { plate, ink } = $m["poster.js"];
+      const {
+        LEVELS,
+        VOLUMES,
+        CHAPTERS,
+        chapterOf,
+        chapterNo,
+        chaptersIn,
+        inChapter,
+        inVolume,
+        codaOf,
+        solved,
+        unlocked,
+        lockOf,
+        nextAfter,
+        numberOf,
+        two,
+        isExtra,
+        levelOf,
+        deal
+      } = $m["course.js"];
+      const { audio, press, newSheet, show, paintBack, layout, hooks } = $m["view.js"];
+      const { dry } = $m["tags.js"];
+      const { thumb, cover, forgetThumbs, lookOf } = $m["piece.js"];
+      const { lettering, letteringWidth } = $m["letter.js"];
+      const sign = $m["title.js"];
+      const { suite, current } = $m["suite.js"];
+      let anew = want("new") !== null;
+      const upNext = () => {
+        var _a, _b;
+        const l = levelOf(store.data.last);
+        return !l ? LEVELS[0] : solved(l) && ((_a = store.data.now) == null ? void 0 : _a.id) !== l.id ? (_b = nextAfter(l)) != null ? _b : l : l;
+      };
+      const resume = () => {
+        store.data.seen.title = 1;
+        if (anew) basics();
+        else go.open(upNext());
+        anew = false;
+      };
+      function basics() {
+        var _a;
+        const l = G.mode === "play" ? levelOf((_a = G.L.for) != null ? _a : G.L.id) : upNext();
+        const base = LESSONS.filter((q) => q.ch === "canon" && numberOf(levelOf(q.for)) <= numberOf(l));
+        go.open(l, { card: false, first: [...base, ...due(l).filter((q) => !base.includes(q))] });
+      }
+      G.title = sign;
+      function title() {
+        return __async(this, null, function* () {
+          audio.quiet();
+          yield newSheet(
+            () => {
+              const n = LEVELS.filter(solved).length;
+              const old = !anew && (n > 0 || !!store.data.seen.title);
+              show("title");
+              sign.reset(old);
+              paintBack();
+              $("t-go").textContent = old ? "继续" : "开始";
+              $("t-foot").textContent = n ? "已解开 ".concat(n, " / ").concat(LEVELS.length) : "";
+              $("t-lead").hidden = !anew && n > 3;
+              $("t-still").hidden = !hushed();
+              $("t-wall").hidden = !old && !opts().all;
+              $("t-who").hidden = old;
+              $("t-go").focus({ preventScroll: true });
+              if (!old) rehearse();
+            },
+            LOOKS.canon,
+            "blue"
+          );
+        });
+      }
+      const who = [...$("t-who").children];
+      hooks.frame.push(() => {
+        if (G.mode !== "title" || $("t-who").hidden) return;
+        sign.tops.forEach(([x, y], v) => {
+          who[v].hidden = !dry();
+          who[v].style.transform = "translate(".concat(x.toFixed(1), "px,").concat(y.toFixed(1), "px)");
+        });
+      });
+      function rehearse() {
+        return __async(this, null, function* () {
+          const run = G.run;
+          const on = () => run === G.run;
+          for (let i = 0; i < 3; i++) {
+            yield sleep(i ? 4e3 : 1200);
+            if (!on() || i && !motion()) return;
+            if (i) {
+              sign.reset(false);
+              yield sleep(900);
+            }
+            while (on() && !sign.solvedTitle()) {
+              sign.move(1);
+              yield sleep(620);
+            }
+          }
+        });
+      }
+      let answer = null;
+      function card(l) {
+        return __async(this, null, function* () {
+          answer == null ? void 0 : answer(false);
+          const pressed = new Promise((r) => {
+            answer = (v) => {
+              answer = null;
+              r(v);
+            };
+          });
+          G.paintCard = () => paintCard(l);
+          newSheet(
+            () => {
+              var _a;
+              show("card");
+              const { no, name, line, vol } = chapterOf(l);
+              const first = vol && l === inVolume(vol)[0];
+              $("c-name").textContent = "".concat(first ? "".concat(VOLUMES[vol].no, "「").concat(VOLUMES[vol].name, "」　") : "").concat(no, "　").concat(name);
+              $("c-line").textContent = deal(l).L.lent ? line.replace("从前的你", "一份备好的走法") : line;
+              const { id } = (_a = LESSONS.find((q) => levelOf(q.for).ch === l.ch)) != null ? _a : {};
+              $("c-tile").replaceChildren(...vol === 2 ? icon(id, 156) : []);
+              $("card").style.setProperty("--n", name.length);
+              toBoard();
+              $("c-foot").textContent = touch() ? "点一下开始" : "按任意键开始";
+              paintBack();
+            },
+            lookOf(l),
+            "blue"
+          );
+          return pressed;
+        });
+      }
+      const cardDone = (ok) => answer == null ? void 0 : answer(ok);
+      const WARP = {
+        canon: ({ x, d, a, b }) => {
+          a(() => x.translate(-d, -d * 0.55));
+          b(() => x.translate(d, d * 0.55));
+        },
+        inv: ({ x, a, b }) => {
+          a();
+          b(() => x.scale(1, -1));
+        },
+        crab: ({ x, a, b }) => {
+          a();
+          b(() => x.scale(-1, 1));
+        },
+        fugue: ({ x, d, a, b, c }) => {
+          a(() => x.translate(-d, -d * 0.55));
+          b();
+          c(() => x.translate(d, d * 0.55));
+        },
+        contra: ({ x, a, b }) => {
+          a();
+          b(() => x.rotate(Math.PI));
+        },
+        // 处处反着
+        turn: ({ x, name, size, a, b }) => {
+          a();
+          [...name].forEach(
+            (q, i) => b(() => {
+              x.translate((i - (name.length - 1) / 2) * size, 0);
+              x.rotate(Math.PI / 2);
+            }, q)
+          );
+        },
+        // 每个字就地转四分之一圈
+        slow: ({ x, a, b }) => {
+          a();
+          b(() => x.scale(1.36, 1));
+        },
+        // 拉长
+        quick: ({ x, W, a, b }) => {
+          a();
+          for (const s of [-1, 1])
+            b(() => {
+              x.translate(s * W / 4, 0);
+              x.scale(0.5, 1);
+            });
+        },
+        // 同样长的地方印两遍
+        ground: ({ x, W, size, a, b }) => {
+          a(() => x.translate(0, -size * 0.1));
+          for (const s of [-1, 0, 1])
+            b(() => {
+              x.translate(s * W / 3, size * 0.36);
+              x.scale(1 / 3, 1 / 3);
+            });
+        },
+        // 底下一遍一遍重复
+        rest: ({ x, d, name, a, b }) => {
+          a(() => x.translate(-d * 0.6, 0));
+          b(() => x.translate(d * 0.6 - (x.measureText(name).width - x.measureText(name[0]).width) / 2, d * 0.4), name[0]);
+        },
+        // 空了一个字
+        beat: ({ x, W, size, a, b }) => {
+          a();
+          b(() => {
+            x.beginPath();
+            for (let i = -8; i < 8; i += 2) x.rect(i * W / 14, -size, W / 14, size * 2);
+            x.clip();
+          });
+        },
+        // 一拍有，一拍没有
+        glide: ({ x, a, b }) => {
+          a();
+          b(() => x.transform(1, 0, -0.42, 1, 0, 0));
+        },
+        // 往一边滑
+        bow: ({ x, W, size, a, b }) => {
+          a();
+          b(() => {
+            const q = size * 0.3;
+            x.beginPath();
+            for (let i = -W / 2 - size; i < W / 2 + size; i += q * 1.7) {
+              x.moveTo(i, -size * 0.6);
+              x.lineTo(i + q * 0.85, -size * 0.6);
+              x.lineTo(i + size * 0.5 + q * 0.85, 0);
+              x.lineTo(i + q * 0.85, size * 0.6);
+              x.lineTo(i, size * 0.6);
+              x.lineTo(i + size * 0.5, 0);
+              x.closePath();
+            }
+            x.clip();
+          });
+        },
+        // 切成一排朝右的箭头
+        segno: ({ x, d, size, name, a, b }) => {
+          const at = (i, up) => () => {
+            x.translate((i - 0.5) * size, up * d);
+            if (up) x.globalAlpha = 0.45;
+          };
+          a(at(0, 0), name[0]);
+          b(at(1, 0), name[1]);
+          b(at(0, 1), name[1]);
+          a(at(1, -1), name[0]);
+        },
+        double: ({ x, W, size, d, a, b }) => {
+          const half = (s) => () => {
+            x.beginPath();
+            x.rect(-W, s < 0 ? -size : 0, W * 2, size);
+            x.clip();
+            x.translate(s * d * 0.7, 0);
+          };
+          a(half(-1));
+          b(half(1));
+        }
+        // 上半截归你，下半截归它
+      };
+      function paintCard(l) {
+        var _a;
+        const w = cv.width;
+        const h = cv.height;
+        const [c, x] = plate(w, h);
+        const { name } = chapterOf(l);
+        const size = Math.min(w * 0.92 / name.length, w * 0.34, h * 0.46);
+        if (l.ch === "coda3") {
+          lettering(x, (w - letteringWidth(size)) / 2, h * 0.42 - size / 2, size, ink(1), ink(0, 1));
+          press.setBackground(c);
+          return;
+        }
+        x.font = "bold ".concat(size, "px sans-serif");
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        const put = (col) => (warp, text = name) => {
+          x.save();
+          x.translate(w / 2, h * 0.42);
+          warp == null ? void 0 : warp();
+          x.fillStyle = col;
+          x.fillText(text, 0, 0);
+          x.restore();
+        };
+        const both = ({ a, b }) => {
+          a();
+          b();
+        };
+        ((_a = WARP[l.ch]) != null ? _a : both)({
+          x,
+          name,
+          size,
+          W: size * name.length,
+          d: size * 0.09,
+          a: put(ink(1, 0)),
+          b: put(ink(0, 1)),
+          c: put(ink(0, 0, 1))
+        });
+        press.setBackground(c);
+      }
+      const el = (tag, cls, ...kids) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        n.append(...kids);
+        return n;
+      };
+      const doors = /* @__PURE__ */ new Map();
+      let picked = "";
+      let jumped = -1e9;
+      function door(b, l) {
+        const ok = unlocked(l);
+        doors.set(l.id, b);
+        b.type = "button";
+        if (!ok) {
+          b.setAttribute("aria-disabled", "true");
+          b.title = lockOf(l);
+        }
+        b.onclick = (e) => {
+          if (early(e) || performance.now() - jumped < 400) return;
+          audio.unlock();
+          picked = l.id;
+          if (!ok) toast(lockOf(l), 2600);
+          else if (solved(l)) go.poster(l, true);
+          else go.open(l);
+        };
+        return b;
+      }
+      function tile(l) {
+        const ok = unlocked(l);
+        const rec = store.data.solved[l.id];
+        const best = rec && rec.n <= l.par;
+        const extra = isExtra(l);
+        const b = door(el("button", "", el("span", "thumb"), el("span", "cap", ok ? l.name : two(l))), l);
+        if (extra && ok) b.lastChild.prepend(el("small", "", "加演"));
+        if (best) b.append(el("i", "best"));
+        const how = rec ? "".concat(rec.n, " 步，").concat(best ? "没有更短的了" : "最短是 ".concat(l.par, " 步")) : "";
+        if (rec) b.title = how;
+        const name = ok ? (extra ? "加演 " : "") + l.name : "还没开";
+        b.setAttribute("aria-label", "".concat(numberOf(l), " ").concat(name).concat(b.title && "，".concat(b.title)));
+        return b;
+      }
+      function chapterBox(ch) {
+        const { no, name } = CHAPTERS[ch];
+        const { paper, b, ink: ink2 } = LOOKS[ch].css;
+        const head = el("h4", "cover", el("span", "thumb"), el("span", "cap", name));
+        const list = el("ul");
+        const box = el("section", "ch", head, list);
+        box.setAttribute("aria-label", "".concat(no, " ").concat(name));
+        box.style.cssText = "--pp:".concat(paper, ";--pb:").concat(b, ";--pi:").concat(ink2);
+        sheets.push({ at: head.firstChild, make: (w) => cover(ch, chapterNo(ch), w) });
+        for (const l of inChapter(ch)) {
+          const t = tile(l);
+          list.append(el("li", "", t));
+          sheets.push({ at: t.firstChild, make: (w) => thumb(l, w, { bare: true }) });
+        }
+        rowOf.set(ch, box);
+        return box;
+      }
+      function finaleSticker(l) {
+        const b = door(el("button", solved(l) ? "last done" : "last", el("b", "", "终曲")), l);
+        b.setAttribute("aria-label", "终曲".concat(unlocked(l) ? " " + l.name : "，" + b.title));
+        const row = el("div", "end", b);
+        rowOf.set(l.ch, row);
+        return row;
+      }
+      function volumeBox({ no, name }, i) {
+        const all = inVolume(i);
+        const n = all.filter(solved).length;
+        const play = el("button", "all", "连起来听");
+        play.type = "button";
+        play.hidden = n < 2;
+        doors.set(name, play);
+        play.onclick = (e) => {
+          if (early(e)) return;
+          audio.unlock();
+          picked = name;
+          suite(i);
+        };
+        const box = el(
+          "section",
+          "vol",
+          el("div", "vh", el("h3", "", "".concat(no, "　").concat(name)), el("p", "", "".concat(n, " / ").concat(all.length)), play),
+          ...chaptersIn(i).map(chapterBox),
+          finaleSticker(codaOf(i))
+        );
+        box.setAttribute("aria-label", "".concat(no, " ").concat(name));
+        return box;
+      }
+      const rowOf = /* @__PURE__ */ new Map();
+      const topOf = (box) => box.offsetTop - $("wall").querySelector("header").offsetHeight - 10;
+      let left = null;
+      let tall = 0;
+      const eye = () => G.H * 0.35;
+      function mark(y) {
+        left = null;
+        if (y < 1) return;
+        for (const [ch, box] of rowOf)
+          if (!left || box.offsetTop <= y + eye()) left = [ch, (y + eye() - box.offsetTop) / box.offsetHeight];
+      }
+      function recall() {
+        const box = left && rowOf.get(left[0]);
+        $("wall").scrollTop = box ? box.offsetTop + left[1] * box.offsetHeight - eye() : 0;
+      }
+      function here() {
+        if (G.mode !== "wall") return;
+        const y = $("wall").scrollTop;
+        tall = $("l-grid").offsetHeight;
+        if (!G.busy) mark(y);
+        const vols = [...$("l-grid").children];
+        const at = Math.max(
+          0,
+          vols.findLastIndex((v) => topOf(v) <= y + eye())
+        );
+        [...$("l-vols").children].forEach((b, i) => b.setAttribute("aria-current", i === at));
+      }
+      $("wall").addEventListener("scroll", here, { passive: true });
+      $("l-vols").append(
+        ...VOLUMES.map(({ name }, i) => {
+          const b = el("button", "", name);
+          b.type = "button";
+          b.onclick = () => {
+            jumped = performance.now();
+            doors.get(inVolume(i)[0].id).focus({ preventScroll: true });
+            $("wall").scrollTo({ top: i ? topOf($("l-grid").children[i]) : 0, behavior: motion() ? "smooth" : "auto" });
+            here();
+          };
+          return b;
+        })
+      );
+      let sheets = [];
+      let printed = 0;
+      const cellPx = () => Math.round($("l-grid").querySelector(".thumb").clientWidth * Math.min(2, ratio()));
+      function printWall() {
+        const run = G.run;
+        const size = printed = cellPx();
+        const far = (q) => Math.abs(q.at.getBoundingClientRect().top - G.H / 2);
+        const todo = sheets.map((q) => [far(q), q]).sort((a, b) => a[0] - b[0]).map(([, q]) => q);
+        const work = () => {
+          const t0 = performance.now();
+          while (todo.length && performance.now() - t0 < 12) {
+            const q = todo.shift();
+            q.at = mount(q.at, q.make(size));
+          }
+          if (todo.length && run === G.run && size === printed) setTimeout(work, 8);
+        };
+        work();
+      }
+      let later = 0;
+      hooks.layout.push(() => {
+        if (G.mode === "wall" && tall !== $("l-grid").offsetHeight) {
+          recall();
+          here();
+        }
+        clearTimeout(later);
+        later = setTimeout(() => G.mode === "wall" && cellPx() > printed * 1.2 && printWall(), 300);
+      });
+      let from = null;
+      const goBack = () => from ? go.open(from, { card: false }) : title();
+      function wall() {
+        return __async(this, null, function* () {
+          var _a;
+          const back = (G.mode === "win" || G.mode === "suite") && rowOf.size;
+          if (G.mode === "play") from = levelOf((_a = G.L.for) != null ? _a : G.L.id);
+          else if (G.mode === "title" || G.mode === "suite" && !current().back) from = null;
+          audio.quiet();
+          yield newSheet(() => {
+            show("wall");
+            const done = LEVELS.filter(solved).length;
+            sheets = [];
+            $("l-sum").textContent = "".concat(done, " / ").concat(LEVELS.length);
+            $("l-key").hidden = !LEVELS.some((l) => solved(l) && store.data.solved[l.id].n <= l.par);
+            $("l-grid").replaceChildren(...VOLUMES.map(volumeBox));
+            const now = rowOf.get((from != null ? from : upNext()).ch);
+            const spot = () => {
+              var _a2;
+              return (_a2 = doors.get(picked)) == null ? void 0 : _a2.getBoundingClientRect();
+            };
+            if (back) {
+              recall();
+              const r2 = spot();
+              if (r2 && (r2.bottom < eye() / 2 || r2.top > G.H - 40)) $("wall").scrollTop += r2.top - eye();
+            } else $("wall").scrollTop = topOf(now) < G.H * 0.3 ? 0 : topOf(now);
+            mark($("wall").scrollTop);
+            here();
+            printWall();
+            const r = back && spot();
+            (r && r.top > 0 && r.bottom < G.H ? doors.get(picked) : $("l-back")).focus({ preventScroll: true });
+          }, LOOKS.canon);
+        });
+      }
+      const NUM = [
+        ["o-music", "music"],
+        ["o-fx", "fx"]
+      ];
+      const BOX = [
+        ["o-arrows", "arrows"],
+        ["o-clear", "clear"],
+        ["o-all", "all"],
+        ["o-buzz", "buzz"]
+      ];
+      $("m-buzz").hidden = !shakes;
+      function menu(on) {
+        if (!lay("menu", on) || !on) return;
+        $("m-lost").hidden = store.persistent;
+        const o = opts();
+        for (const [id, k] of NUM) $(id).value = o[k];
+        for (const [id, k] of BOX) $(id).checked = o[k];
+        $("o-calm").checked = !motion();
+        const top = G.mode === "title";
+        $("m-head").textContent = top ? "设置" : "菜单";
+        $("menu").setAttribute("aria-label", top ? "设置" : "菜单");
+        $("m-close").textContent = top ? "好了" : "继续";
+        $("m-title").hidden = $("m-wall").hidden = $("m-help").hidden = top;
+        $("m-share").hidden = !top;
+        $("m-close").focus();
+      }
+      for (const [id, k] of NUM)
+        $(id).oninput = (e) => {
+          store.set(k, +e.target.value);
+          G.mute = false;
+          audio.volume({ music: opts().music, fx: opts().fx });
+        };
+      for (const [id, k] of BOX)
+        $(id).onchange = (e) => {
+          store.set(k, e.target.checked);
+          if (G.mode === "play" && !G.won) go.queue();
+          if (k === "all" && G.mode === "wall") wall();
+          if (k === "all" && G.mode === "title") $("t-wall").hidden = !$("t-who").hidden && !opts().all;
+          layout();
+        };
+      $("o-calm").onchange = (e) => {
+        G.lively = false;
+        store.set("move", e.target.checked ? "less" : "full");
+        G.dirty = 2;
+        $("t-still").hidden = true;
+      };
+      function enliven() {
+        store.set("move", "full");
+        title();
+      }
+      let sure = -1e9;
+      let last = -1e9;
+      function wipe(b) {
+        const now = performance.now();
+        const hasty = now - last < 800;
+        last = now;
+        if (now - sure > 3500) {
+          sure = now;
+          b.textContent = "再点一次清空";
+          setTimeout(() => {
+            b.textContent = "清空存档";
+          }, 3500);
+          return;
+        }
+        if (hasty) return;
+        store.reset();
+        forgetThumbs();
+        b.textContent = "清空存档";
+        menu(false);
+        title();
+      }
+      return { resume, basics, title, card, cardDone, printWall, goBack, wall, menu, enliven, wipe };
+    })();
+    $m["help.js"] = (() => {
+      const document = $m["dom.js"].document;
+      const { compile, trace } = $m["core.js"];
+      const { G, $, touch, hand } = $m["state.js"];
+      const { store } = $m["store.js"];
+      const { LEVELS, solved, levelOf, ruleOf, signOf } = $m["course.js"];
+      const { LESSONS } = $m["lessons.js"];
+      const { met } = $m["lesson.js"];
+      const { rows } = $m["rows.js"];
+      const { lay } = $m["modal.js"];
+      const { stage, pose, icon } = $m["demo.js"];
+      const C = compile(LESSONS[0]);
+      const PATH = [1, 1, 1];
+      const beats = trace(C, PATH);
+      const FRAMES = [
+        [0, 0, 1300],
+        [1, 1, 2300],
+        [1, 2, 3200],
+        [2, 3, 4200],
+        [3, 4, 4200]
+      ];
+      const SIGNS = { t4: /[A-D1-4]/, i4: /[1-4]/, t13: /_/, t14: /[oepqr]/, t15: /~/, t16: /[\^>v<]/, t17: /@/, t18: /x/ };
+      const kind = (e) => "".concat(e.kind, " ").concat(e.mirror, " ").concat(e.stride);
+      const uses = (q, L) => {
+        if (SIGNS[q.id]) return SIGNS[q.id].test(L.grid.join(""));
+        return q.echo.length > 1 ? L.echo.length > 1 : L.echo.some((e) => kind(e) === kind(q.echo[0]));
+      };
+      const list = (id, qs) => $(id).replaceChildren(
+        ...qs.map(({ id: id2, learn: [name, text] }) => {
+          const li = document.createElement("li");
+          li.append(...icon(id2), Object.assign(document.createElement("b"), { textContent: "".concat(name, "　") }), hand(text));
+          return li;
+        })
+      );
+      const book = $("help").firstElementChild;
+      const peek = () => book.classList.toggle("more", book.scrollTop + book.clientHeight < book.scrollHeight - 24);
+      book.addEventListener("scroll", peek);
+      let timer = 0;
+      function show(k) {
+        if ($("help").hidden) return;
+        peek();
+        const [t, rule, ms] = FRAMES[k];
+        const pos = t ? beats[t - 1].after.pos : C.start;
+        pose(C, pos, t > 0 && t < PATH.length);
+        for (const row of $("h-keys").children)
+          [...row.children].slice(1).forEach((q, i) => q.style.opacity = i < t ? 1 : 0.25);
+        [...$("h-rules").children].forEach((li, i) => li.classList.toggle("on", i === rule - 1));
+        timer = setTimeout(() => show((k + 1) % FRAMES.length), ms);
+      }
+      function help(on) {
+        if (!lay("help", on)) return;
+        clearTimeout(timer);
+        if (!on) return;
+        stage(C);
+        $("h-keys").replaceChildren(
+          ...rows(PATH, [
+            [hand("你按的"), 0],
+            ["回声走的", 1]
+          ])
+        );
+        for (const e of document.querySelectorAll("#help [data-by]")) e.hidden = e.dataset.by === "touch" !== touch();
+        const L = G.mode === "play" && !G.L.for ? G.L : null;
+        $("h-now").hidden = !L;
+        if (L) $("h-now").textContent = "这一关：".concat([ruleOf(L), signOf(L)].filter(Boolean).join("；"), "。");
+        const nth = (q) => {
+          var _a;
+          return LEVELS.indexOf(levelOf((_a = q.for) != null ? _a : q.id));
+        };
+        const all = [...LESSONS, ...LEVELS].filter((q) => q.learn).sort((a, b) => nth(a) - nth(b));
+        const here = L ? all.filter((q) => uses(q, L)) : [];
+        const last = levelOf(store.data.last);
+        const known = all.filter((q) => !here.includes(q) && (q.for ? met(q) || solved(levelOf(q.for)) : solved(q) || q === last));
+        const turned = !!L && G.skin[0] === 1;
+        $("h-you").textContent = turned ? "这一关，圆环是你。" : "实心的是你。";
+        $("h-its").textContent = !turned ? "圆环是你的回声。" : L.lent ? "实心的照着备好的走法走。" : "实心的是从前的你。";
+        $("h-tape").textContent = turned && L.lent ? "一拍一步，走完就站着不动。" : "它照你当年解开这张棋盘的走法，一拍一步地走。";
+        $("h-ear").hidden = turned;
+        $("h-tape").hidden = !turned;
+        $("h-here").hidden = !here.length;
+        $("h-more").hidden = !known.length;
+        list("h-here", here);
+        list("h-known", known);
+        $("h-ok").focus({ preventScroll: true });
+        book.scrollTop = 0;
+        show(0);
+      }
+      return { help };
+    })();
+    $m["app.js"] = (() => {
+      var _a;
+      const document = $m["dom.js"].document;
+      const performance = { now: $m["plat.js"].now };
+      const addEventListener = $m["plat.js"].hear;
+      const { compile, initial } = $m["core.js"];
+      const { solve } = $m["solve.js"];
+      const { createInput } = $m["input.js"];
+      const { LOOKS } = $m["looks.js"];
+      const { G, go, $, opts, say, toast, toBoard, early, motion, touch } = $m["state.js"];
+      const { want, away, expose, pad, grab } = $m["host.js"];
+      const { hosted, openVault } = $m["files.js"];
+      const { store } = $m["store.js"];
+      const { sayBoard, sayEcho } = $m["say.js"];
+      const { LEVELS, deal, checkSave, solved } = $m["course.js"];
+      const { audio, press, layout, dress, paintBack, startLoop, ahead, hooks } = $m["view.js"];
+      const { open, sheet, act, undo, restart, queue, count, mayRun, toward } = $m["play.js"];
+      const { INST } = $m["audio.js"];
+      const { hint, rest, closeHint } = $m["coach.js"];
+      const { win, skip, poster, redo, next, forward, again, encore, leave, replay, picture, wave } = $m["finish.js"];
+      const { suite, current, rush, nudge, reprint, home, onto, wallPicture, wallWave } = $m["suite.js"];
+      const { title, card, cardDone, wall, printWall, goBack, menu, resume, basics, wipe, enliven } = $m["screens.js"];
+      const { LESSONS } = $m["lessons.js"];
+      const { onward, tell } = $m["lesson.js"];
+      const { help } = $m["help.js"];
+      const { lay, lifted } = $m["modal.js"];
+      const { forgetThumbs } = $m["piece.js"];
+      Object.assign(go, {
+        open,
+        sheet,
+        act,
+        undo,
+        queue,
+        count,
+        win,
+        poster,
+        title,
+        card,
+        wall,
+        suite,
+        sound: (moves) => audio.step(
+          moves.map((a, v) => ({
+            voice: G.skin[v],
+            mute: a.bump,
+            d: a.d,
+            midi: a.bump ? G.tune.ghost(v, a.from, a.d) : G.tune.at(v, a.to)
+          })).filter((a) => a.d >= 0)
+        )
+      });
+      hooks.frame.push((now) => {
+        if (G.pending.length && now >= G.nextOk && !G.busy && act(G.pending.shift(), now)) input.buzz(36, 0.3);
+      });
+      const fire = (k, d, again2, spot) => {
+        var _a2;
+        audio.unlock();
+        if (k === "pad") {
+          toast("手柄已连接");
+          return;
+        }
+        if (k === "mute") {
+          G.mute = !G.mute;
+          audio.volume(G.mute ? { music: 0, fx: 0 } : { music: opts().music, fx: opts().fx });
+          toast(G.mute ? "静音" : opts().music || opts().fx ? "声音已打开" : "两个音量都是 0，去菜单里调");
+          return;
+        }
+        if (G.shownAt === Infinity) return;
+        if ((k === "menu" || k === "ok") && !motion() && performance.now() - G.shownAt < 300) return;
+        const page = (n) => k === "move" && !(d & 1) && (n.scrollTop += d ? 120 : -120);
+        if (lifted()) {
+          if (k === "menu") lay(lifted().id, false);
+          else page(lifted().firstElementChild);
+          return;
+        }
+        if (G.mode === "title") {
+          if (!again2 && !G.busy && (k === "move" || k === "ok")) resume();
+          return;
+        }
+        if (G.mode === "card") {
+          const calm = (_a2 = { move: 900, undo: 900, tap: 300 }[k]) != null ? _a2 : 0;
+          if (again2 || G.busy || performance.now() - G.shownAt < calm) return;
+          cardDone(k !== "menu");
+          if (k === "menu") title();
+          return;
+        }
+        if (G.mode === "win") {
+          if (G.busy || again2) return;
+          if (k === "ok") next();
+          else if (k === "move" && d === 1 && performance.now() - G.shownAt > 900) forward();
+          else if (k === "menu") leave();
+          return;
+        }
+        if (G.mode === "wall") {
+          if (k === "menu") goBack();
+          else page($("wall"));
+          return;
+        }
+        if (G.mode === "suite") {
+          if (k === "menu") wall();
+          else if (k === "ok") rush();
+          else if (k === "tap") nudge();
+          return;
+        }
+        if (G.won) {
+          if (again2 || performance.now() - G.wonAt < (spot ? 1800 : 600)) return;
+          if (G.L.for) {
+            if (k === "menu") menu(true);
+            else if (k !== "move" || performance.now() - G.wonAt > 1800) onward();
+          } else if (k === "ok" || k === "tap" || k === "menu") skip();
+          return;
+        }
+        if (k === "menu") {
+          if ($("hint").hidden) menu(true);
+          else closeHint();
+          return;
+        }
+        if (G.demo) {
+          if ((k === "tap" || k === "ok") && performance.now() - G.demoAt < 500) return;
+          G.demo = false;
+          return;
+        }
+        if (G.busy) return;
+        if (k === "move") {
+          if (again2 ? !G.pending.length && mayRun(d) : G.pending.length < 3) G.pending.push(d);
+        } else if (k === "tap") {
+          if (performance.now() - Math.max(G.swapAt, G.shownAt) < 400) return;
+          const u = spot ? toward(spot) : -1;
+          if (u >= 0) fire("move", u);
+          else if (!LEVELS.some(solved)) toast(touch() ? "手指滑一下：往哪滑，就往哪走" : "用方向键走，或者点旁边的格子");
+        } else if (k === "undo") undo();
+        else if (k === "restart") restart();
+        else if (k === "hint") hint();
+        else if (k === "board") say(sayBoard(G.C, G.S));
+        else if (k === "echo") say(sayEcho(G.C, G.S));
+      };
+      const input = createInput(pad, fire);
+      pad.addEventListener("pointermove", (e) => {
+        if (e.pointerType !== "mouse") return;
+        const on = G.mode === "play" && !G.won && !G.busy && toward([e.clientX, e.clientY]) >= 0;
+        pad.style.cursor = on ? "pointer" : "";
+      });
+      go.press = (d) => fire("move", d);
+      go.again = () => fire("restart");
+      function by(finger) {
+        document.documentElement.classList.toggle("touch", finger);
+        if (G.touch === finger) return;
+        G.touch = finger;
+        if (G.mode === "play" && !G.won) G.L.for ? tell() : rest();
+      }
+      by(G.touch);
+      addEventListener("pointerdown", (e) => by(e.pointerType === "touch"), true);
+      addEventListener("keydown", () => by(false), true);
+      const click = (id, f) => {
+        const b = $(id);
+        b.addEventListener("click", (e) => {
+          if (early(e)) return;
+          audio.unlock();
+          if (G.demo && id !== "b-menu")
+            G.demo = false;
+          else f(b);
+          if (e.detail && G.mode === "play" && document.activeElement === b) toBoard();
+        });
+      };
+      click("b-undo", undo);
+      click("b-restart", restart);
+      click("b-hint", hint);
+      click("b-menu", () => menu(true));
+      click("b-skip", onward);
+      click("x-next", onward);
+      click("b-next", next);
+      click("t-go", resume);
+      click("t-wall", wall);
+      click("t-set", () => menu(true));
+      click("t-help", () => help(true));
+      click("t-lively", enliven);
+      click("w-next", next);
+      click("w-play", replay);
+      click("w-save", picture);
+      click("w-wav", wave);
+      click("w-again", again);
+      click("w-extra", encore);
+      click("w-wall", wall);
+      click("l-back", goBack);
+      click("s-stop", wall);
+      click("s-next", onto);
+      click("s-title", home);
+      click("s-again", () => suite(current().vol));
+      click("s-save", wallPicture);
+      click("s-wav", wallWave);
+      click("m-close", () => menu(false));
+      click("m-help", () => {
+        menu(false);
+        help(true);
+      });
+      click("h-ok", () => help(false));
+      click("h-try", () => {
+        help(false);
+        basics();
+      });
+      click("m-title", () => {
+        menu(false);
+        title();
+      });
+      click("m-wall", () => {
+        menu(false);
+        wall();
+      });
+      click("m-reset", wipe);
+      addEventListener("resize", layout);
+      addEventListener("pointerup", () => audio.unlock());
+      away((gone) => {
+        audio.suspend(gone);
+        G.dirty = 2;
+      });
+      press.onrestore = () => {
+        var _a2, _b;
+        forgetThumbs();
+        paintBack();
+        G.dirty = 3;
+        (_b = (_a2 = { wall: printWall, suite: reprint, win: redo })[G.mode]) == null ? void 0 : _b.call(_a2);
+      };
+      if (hosted) {
+        for (const id of ["w-save", "s-save", "w-wav", "s-wav"]) $(id).hidden = true;
+        openVault(() => {
+          $("w-save").hidden = $("s-save").hidden = false;
+        });
+      }
+      store.load();
+      checkSave();
+      audio.open();
+      store.heed = () => {
+        if (!G.mute) audio.volume({ music: opts().music, fx: opts().fx });
+        layout();
+      };
+      store.heed();
+      dress(LOOKS.canon, "blue");
+      document.title = "对位";
+      expose("DW", {
+        G,
+        LEVELS,
+        store,
+        audio,
+        press,
+        open,
+        act,
+        undo,
+        title,
+        wall,
+        suite,
+        ahead,
+        INST,
+        get S() {
+          return G.S;
+        },
+        get C() {
+          return G.C;
+        },
+        get U() {
+          return current();
+        },
+        show: (id) => sheet([...LEVELS, ...LESSONS].find((l) => l.id === id)),
+        // 直接摆出一关或一张练习
+        solve: () => solve(G.C, G.S),
+        solveLevel: (l) => {
+          var _a2;
+          const C = (_a2 = deal(l).C) != null ? _a2 : compile(l);
+          return solve(C, initial(C));
+        }
+      });
+      startLoop();
+      grab();
+      const level = want("level");
+      if (level) open((_a = LEVELS.find((l) => l.id === level)) != null ? _a : LEVELS[+level - 1], { card: false, first: [] });
+      else title();
+      return {};
+    })();
+    $m["ui.js"] = (() => {
+      const { round, now } = $m["plat.js"];
+      const face = (g, size, bold) => g.font = "".concat(bold ? "bold " : "").concat(size, "px sans-serif");
+      function text(g, t, x, y, { size = 15, bold = true, color, align = "left" } = {}) {
+        face(g, size, bold);
+        g.textAlign = align;
+        g.textBaseline = "middle";
+        g.fillStyle = color;
+        g.fillText(t, x, y);
+      }
+      const wide = (g, t, size, bold = true) => (face(g, size, bold), g.measureText(t).width);
+      const known = {};
+      function wrap(g, t, size, width, bold = true) {
+        var _a, _b, _c;
+        face(g, size, bold);
+        const book = (_b = known[_a = size + (bold ? "b" : "")]) != null ? _b : known[_a] = {};
+        const span = (s) => [...s].reduce((n, c) => {
+          var _a2;
+          return n + ((_a2 = book[c]) != null ? _a2 : book[c] = g.measureText(c).width);
+        }, 0);
+        const out = [""];
+        let used = 0;
+        const line = (s) => (out.push(s), used = span(s));
+        const add = (s) => {
+          var _a2, _b2;
+          const w = span(s);
+          const i = out.length - 1;
+          if (used + w > width && !"，。：；、！？）」…".includes(s)) {
+            const open = (_b2 = (_a2 = /[「（]$/.exec(out[i])) == null ? void 0 : _a2[0]) != null ? _b2 : "";
+            if (open) out[i] = out[i].slice(0, -1);
+            line(open);
+          }
+          if (s === " " && !out[out.length - 1]) return;
+          out[out.length - 1] += s;
+          used += w;
+        };
+        for (const w of (_c = t.match(/[\w.<>,/~-]+|\n|./g)) != null ? _c : []) {
+          if (w === "\n") line("");
+          else if (span(w) <= width) add(w);
+          else for (const c of w) add(c);
+        }
+        return out;
+      }
+      function box(g, x, y, w, h, r, fill) {
+        g.beginPath();
+        r ? round(g, x, y, w, h, r) : g.rect(x, y, w, h);
+        g.fillStyle = fill;
+        g.fill();
+      }
+      const spots = {};
+      let turned = -1e9;
+      let since = -1e9;
+      let fresh = false;
+      const turn = (page) => page === "page" && (turned = since = now(), fresh = true);
+      const shown = () => fresh && (turned = since = now(), fresh = false);
+      const settle = () => (turned = -1e9, fresh = false);
+      const spot = (page, x, y, w, h, f, t) => {
+        spots[page].push({ x, y, w, h, f, t });
+        turn(page);
+      };
+      const clear = (page) => {
+        spots[page] = [];
+        turn(page);
+      };
+      const wipe = () => Object.keys(spots).forEach(clear);
+      function button(g, page, x, y, w, h, label, f, { ink, sheet, big, size = 16 }) {
+        if (big) box(g, x, y, w, h, 3, ink);
+        else {
+          box(g, x, y, w, h, 3, ink);
+          box(g, x + 1.5, y + 1.5, w - 3, h - 3, 2, sheet);
+        }
+        text(g, label, x + w / 2, y + h / 2 + 1, { size, color: big ? sheet : ink, align: "center" });
+        spot(page, x, y, w, h, f, label);
+      }
+      const where = (t) => {
+        for (const k in spots) for (const b of spots[k]) if (b.t === t) return [b.x + b.w / 2, b.y + b.h / 2];
+        return null;
+      };
+      const hit = (x, y) => {
+        const t = now();
+        const rash = Math.abs(t - turned) <= 350 && t - since < 1500;
+        if (rash) turned = t;
+        for (const k in spots) if (k !== "page" || !rash) {
+          for (const b of spots[k]) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+        }
+        return null;
+      };
+      return { text, wide, wrap, box, shown, settle, spot, clear, wipe, button, where, hit };
+    })();
     $m["refs.js"] = /* @__PURE__ */ (() => {
       const REFS = {
-        c3: "1912451a13461a13471a13461a13461b13471b13471a13471b13481a13471b13471b13471a12461b13471b13471b14481a13471a13471a12451a13461b13461a12461a12461a12461a13471a13471b13471b13471a13471a13471b13471a13471a13471a13471a13471a12461a12451b13461b13471a12461b12461b12461b13471a12461b13471a13461b14481a13481a13481b14481a13471a13471a13471a13461c13461b13461b13461a12461a12461a12461b13461a12461a12461b13461b13471a13481a13481a13481a13471b13471a12461a12461c13461b13461c13461b13461c13461b13461b13461b13461b13461a13461a13471b14491b14491b14491b14481b13471b12461b13461c13461c13461c13461b13461b13461b13461b13461b13461b13461a12461a13471a13491b14491b13491a13481b13471b13461b13461c13461c13461c13461b13461b13461b13461c13461c13461b13461b13461b13481a13491a14491a13491a13471a13461a12461c13461d13461d13461d14471b13461b13461b13461c14471b13461c13461b13461b14481b14491a14491a13491b13481b13461a12461b13461d13461c13461c13461b13461b13461b134623154755204973274b72264b54204a2215491b144a1a13481a13471a13461b13461b13461c13461d13461b13461b13462515478e2d4de94153f44454f44554f44453f44554e844559030512415491b14481b13471b13461b13461e14471d13461b1346331948d03c51f44554f44453f44453f44453e04052ad34509631509d32509f33502f18491b13471a12461b13461d13461c1346221446cd3c52f44453f44453f44453e145587b3054351f4f331d4d451d4a3d1b491e14481d18521a257a1a13481b13471d13461c1346872c4df44454f44554f44554bc3850cc9bb0d49db0cd98b0d29aaef44554f44655e64354922f4f272e8e1a34a51a144a1e13461f1446e14053f44554f44554d23d52251547e9ebf0c0a6bb8073afc0c3e7f44453f44554f34454f34554d3425e1e3ec11b319d1e1346471d49f34554f44655f4465552204a5f224af4dde1b6445d943b5de8d3dff44454f44554f44453f44655f447564627661b43cf1e134663234af34453f44655ce3d531c1448d53e52eedde3ed8692e67887eedce3d95a70ce5f77ce627acf627aef4a5a62254e1b329f1f134661234ae1445e8d8ed24d5fc86277cd9a68a9eedfe5bdc0e5bec0e5ecdde4b9879d7d73976357818c85a8ef5b6b5f244e1a22721f1346401b48dd45614264d81a43d12048d27d60b2b4b9e5ccd6f2ccd6f2b4b9e5a5778e2c23531c134657527cf1606f3e1d4d1a1b5e1f14461d1346bf3f608097e32b51d45977dc9373b7dad9ecbcc9efbcc9efd9d8ecad7f9539305d1e154869668bd3596d1b144a1b1c611f13461d13466a365eb4add6a7a1d39592cfc38fb2f47d88f0808df07f8cf47d88e05a6bca556abc475fd35f72712f551a144a1b257a1f13461d13463c3561b6bedc3c50af3f51adb999c2f44554f44554f44453f44454f44453f44554f44453b536501c14491a144a1b36ab1e13461e14473b35617d91d8aebcea93a5e0a493bdef4454f44554f44554f44453f44453f44454b336502515471b14491b23741b43cf1e13461c1346322c5a99a1ca2736943d4ea69598b95d224ae94253f44453f44453cb3b516a254b1d13461b13471a216f1a41cb1a29881d13461c13461b13461a13471a13471b13471b19591c38ae333db04e3485311e581c13461c154b1c1f691b32a01a42cf1b2b8c1b14491b13461c13461a12461b13471a13471b13471b13461c154b1d2b891c3fc11c44d11c44d01b44d11b43ce1b35a81a1e661a13481b14491a12461b13461b13461a12461b13461c13461c13461c13461d14461c13461c1a591c1f671b1d631b154d1b13471b14481b14491a13481a13461b13461b13461c13461c13461c13461c13461d13461d13461c13461c13461b12461a12461a13461a13471b13471a13471a13471a13471a13461b13461d13461d14461d14471d13461d13461e14471d13461c13461a12461b13471b13471b13471b13471a13471b1347221548912e4e68254b78284c1d13461d13461e14461f14471e14461e14471b13461a13461a13471b13471b13471b13471a12461b13462f18497c294d5e224a892c4d1e13461f14471f14471e13461f14471d13461b13461b13471b14481b14481b13471b13471a12461a13461b134871274c4c1e495a214a1f14471f14472014471e13461f14471e13471b13461b13471b13481a13481b13471b13471b13461a12451a14481a13471c13461e13461f13462014472014471f13461e13461e14471b13461a13471b14481a13481a13471a12461b13461a1245",
-        r1: "14121b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121ca8889dcba1b9c7a1b8c6a0b81c182214121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c1a141fcccdd2aac9d46da4b6b8d1db1c1a2414121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c381d2c6e2e4594b6c197628177486b90c2ce1e293516283414121c14121c14121c14121c14121c14121c14121c16141e6a54656c55667457695e4959c4cacfd67491db597dd8e3e91d1a2416232e17303d14121c14121c14121c14121c14121c14121c1d1b25e1d0deb9b7c9a9afc2b3aab9c3bbc5e2d7e2e0d4dfe2d8e21f283314151f16253016273314121c14121c14121c14121c14121c1f1d27a8c7d24d92a7438ca17797a6cccdd2eceef2eceef2eceef21f2d3819414e14121c18354214121c14121c14121c14121c14121c1f1d2789becb7ba8b984b0bf88aab6cccdd2eceef2eceef2eceef21d1b251b526115182317313e14131e14121c14121c14121c14121c1d1b25cfd0dc6795ab75a0b4bdb5c180808796969c95969c94959b1816201a4755151f2a172b3715192414121c14121c14121c14121c1f1d27eceef2eceef2eceef2cacacf14121c14121c14121c14121c14141e1b526014162018334014141e14121c14121c14121c14121c1f1d27eceef2eceef2eceef2cacad014121c14121c14121c14141e193c4a183b4814121c18354114121c14121c14121c14121c14121c1e1d27eceef2eceef2eceef2cbcad0321b29422031172d391b4d5b193c4914141e17293516232e14121c14121c14121c14121c14121c1d1b25e1d5e0e1cbd8e1d6e1c0b5c114121c15121c151d2815182214121c172935172d3914121c14121c14121c14121c14121c14121c1f1d27ecdee6ecaabdecbccbcbbec73d1f2f4c2335151e29172e3a18354116232f14121c14121c14121c14121c14121c14121c14121c1f1d27eceaefecb3c4ecc8d4cac8ce2718253b1e2e15182215182214121c14121c14121c14121c14121c14121c14121c14121c14121c18162088898f8b818a8b8b9275747b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c5c5b63403f486f6e7614121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c16141e8a8a9147464e69687014121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c67676e39384156555d14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c13121b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121b",
-        f1: "fadb01fcdd01fddf01fedf00fee000fee001fee001fee000fee001fee001fee001fee001fee000fee001fee001fddf01fcdd00fadc02fbdd01fddf01fedf01fee000fee000fee000ffe000fee000fee001fee001fee001fee000fee001fee000fedf00fedf00fdde00fbdd01fcde01fedf01fee002fee000fee001fee001ffe102fee000ffe101fee000fee001ffe001fee001fee001fee001fee001fedf00fdde01fdde01fedf00fee001fee000fee000fee000fee001fee000ffe001fee001fee001fee000fee000fee001fee000fee001fee000fddf01fedf01fedf00fee001fee000ffe001fee000ffe001ffe001fee001ffe001fee001fee002fee002fee001fee002fee001fee001fedf01fee000fee000fee000fee000fee000fee000fee001ffe000fee000fee000fee000fee001fee001fee001fee001fee001fee001fee001fee000fee000fee001fee000ffe000fee000fee001fee001fee001fee001fee001fee001fee001ffe001fee000ffe000fee000fee001fee001ffe001fee001fee000fee000fee001fee001f2d400d7bf01d6be01d9bf02e7cc01ffe001fee000fee001fee001fee000ffe001fee001ffe000fee001fee000fee000fee000fbdd00564c4734334b35344c353647a39600ffe002fee000fedf00fee000fee001ffe000fee000fedf01fee000ffe001fee001fed807f9a12dd4cbde898dd06671cdaaacdc44638d879878c8bf36fee002fee001fee001ffe001fee002fee001fee000fee002fea42cfb3c78911f7dacb7e96581e2728be2778cdc90872bb8b54671898d456fb8c2bb3dfee000fee001fee001fee001fee000fea82af32d7f52177b8e1f7daeb9f1586fd26b81d9a4b4f0aa4269fed905fee001e8d317597ba5909c6efee001fee000fee000fedb05fc3f7454187bb5247ef92d80bdaed45c5094554e96aba2d08b1f7dfe8b40fee001fee001fddf026b86929ea560fee001fee000feaf2599217d881f7dfe2e81f92d80d2a869f1e29ef2e19ebc96669e217dfe4f7afeeb5efee73bfee109fadd054770b7ffe001ffe000fa97363e157bf82f82fe2f81f62d80b3a85fd9e0cbdbe1cabcb260ac237efe3683feef7ffeef7ffeee75fee52ac3bd3cfee000fee000be97317e1e7efe3082fe3082fa2e81ceae74bc9d59cbaa5ac8af74a5227efe4181fef07ffeef7ffeef7ffeef7ffee527fee001fee0018a9367b62781fe3182fe3082f92e81e0d4e8b8c1e3bac2e3d7cfe7a3227dfe7480feef7ffeef7ffeef7ffef07ffeee78fee000fee000768d88ce5d7bff3183fe3082fa2e81b5bff4d2defcd2defcafbef4a7287dffd080feef7ffef080fff080fef080feef7ffee001fedf007c9182c7b93cfe665dfe3183fc2f81e0def6c0d1fbc0d1fbd8ddf6ab8479feef7ffeef7ffeef7ffeef7ffeef7ffeef7ffee000fee001a0a65d9fa65ffedf01fea331f96480c5b9d9c7bedec5bddebdb8d6a5a175feef7ffeef7ffeef7ffeef80feef7ffeef7fffe000fee001e2cf1d5579a8fee001fee001f9ea7bfcfbf8fecce0fecce0f5f6f7a39e74feef7ffeef7ffeef7ffeef7ffeef7feee485fee000fee003fee0015a7ca4d1c52efee002fae75dfde8ecffa7caffa6c9f5e2ebb0aa76feef7ffeef7ffeef7ffeef7ffeef80849dbafee001fee000fee000dccb23456fb8f4da0afae12dd4cfe1d4c7e1d4c7e1cbc8dfa5a074feef80feef7ffeef7ffeef7fcccd954c77ccffe000fee001fee001fee001b3b24b4f75aee9d111efececdedff2a2acebc6cbeba39f74feef7ffef080feef7fc9cc994170dae6d644fee000fee001fee000fee001ffe001c0ba403f6abef6f7f98f4092733491cfd6f2aba776feef7fe6df8b7b97be517ad0e8d848fee002fee000fee001fee001fee000fee001fee001f2d80dfbfbf4f95498de4390f5f7fa5d80c74774d5537ac3b2b673fde218fee002fee001fedf01fee001fee001fee001fee001ffe101fee000fee73bfed434fed334fde63ddfcd20fadd05fee001fee001fee001fee001fedf01fedf01fee001fee000fee001fee001ffe001fee000fee000ffe001fee001fee001fee000fee001fee002fee001fee001fee001fedf01f3d800697f01909802989d01ffe000fee000fee001ffe102fee001fee002ffe001fee000fee000ffe001fee001fee001fedf00fddf01f8db009ea100c0b7018d9601fee000fee001fee002fee001ffe002fee001fee001fee001fee001fee001fee001fee001fedf01fcde01fadc009ca001c9bd01b8b202fee001fee001fee002fee000fee001ffe001fee001fee001fee001fee001fee001fee001fddf02fcdd01f9db01fcdd01fddf01fee001fee000fee002ffe001fee000fee000fee002fee001fee000fee001fee001fee001fddf01fcdd01fadc01",
-        sheet: "eff1f3f1f4f6f3f6f8f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f2f5f7f1f4f6eff2f4f0f3f57d7997655f82dfe1e8585076a19eb4f4f7f9f4f7f9f4f7f9f4f7f9e7edf7d5def4d3dcf3dde4f5f3f6f9f3f6f8f2f5f7f0f3f5e2e4ea5b557b7f7a97a39fb5bcbbca544c73f4f7f9f4f7f9d9e0f4a6b6eb93a7e793a7e793a7e793a7e799ace8becbefedf1f7f2f4f6dddfe6716d8d9692aab9b7c8c3c2d0595278f3f6f9bdc9ef93a7e794a8e7aebdecc4d0f0c8d2f1bdc9ef9eb0e992a6e79eb0e9e0e6f4dee0e76f6a8b9491a9b3b0c2e5e6ec514971bcc8ed948dc6a980afe6a8b8f4d0d5f4f5f7f4f7f9f4f7f9f3f6f9c8d3f194a8e799ace7f1f3f6463f6a403964b2b1c3423a65412452953c5eb1354ff14453f44554f44554f35865f4a9b1f4f4f6f4f7f9f4f7f9d9e1f496a9e7f3f6f8e6e8eee0e1e8f4e9ecd65d6f972f4ea3324ef04353f44453f44453f44454f44554f44655f4717df4e9ecf4f7f9f4f7f9cdd7f2f4f7f9f4f7f9f4eef1f46673cd3b51a5526ddd6172f46471f44453f44454f44554f44554f44756f44756f46874f4eef1f4f7f9f3f6f9f4f7f9f4f7f9f48c96f44655a93450dcddeda5b6ebe3d7e6f44554f44454f44453f44554f44756f44957f34655f48c96f4f7f9f4f7f9f4f7f9f4d5d9f44756ed4556942f4fdadced95a9e7b0addcf44554f44453f44554f44554f44756f44958f44756f44655f4d4d9f4f7f9f4f7f9f4818cf44655dd4154922f4fdadcedaabaecddd2e4f44454f44554f44554f44655f44857f44958f44655f44453f4818cf4f7f9f4eef0f44958f44655d24055933050dcddedadbcecdee5f5bfcbefbecbefe2e8f6e0e6f5e5e1eef44a59f44756f44453f44a58f4edf0f4c3c9f44453f44655cd3e54923050dcdded93a7e790a4e65972d27761a0db9caed99aaedfadbdf44958f44655f44453f44453f4c3c9f4a1aaf34454f44756d14055913050dbdcedd9e1f4ced8f2797cc47871b5dbcfe1d9899ce0cadaf44a59f44756f44453f44453f4a1aaf48c96f44453f44655da415594304fdea5b3ebadb9e6c5d2ddc2d4dbc2d4e8c6d3ea9aa8eda9b6f44957f44655f44453f44554f48d97f4848ef44453f44655ec4555922f4fcb3b51f44453ee8b98d996a9da96a9ee8a98f44554f44857f44958f44655f44453f44453f4848ef48b95f44453f44655f44655a3334fad3550f44453ee8a98d997abd997abee8a98f44554f44756f44857f44655f44554f44453f48b94f49ea6f44453f44554f44655c43b52942f4ee44052f0808de4cddbe4cddcf07f8df44554f44756f54857f44655f44453f44453f49ea6f4bec4f44453f44554f44554ec4353982f4eab334ff44453f44554f44554f44554f34756f44655f44857f44554f44453f44453d9a8bff4eaedf44857f44453f44554f44554c93a51932e4ebf3850f44454f44554f44655f44655f44655f44655f44554f44453e543559ca3ddf4f7f9f4e2e5f4dfe3f4e0e3f4dfe3f3dfe3eadde3e8dde3f2dfe3f4dfe3f4d9ddf4e0e3f4e0e4f4dfe3f4e0e4f4dfe3ecdfe5e9eef7f4f7f9f3f6f8f4dce0f4f7f9f4e8ebf3c4cbf4f7f9f4f7f9f4f7f9f4f7f9eccfd9f4f7f9f4e3e6f4f2f4f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9efcbd3e8edf7f4f7f9dfe6f5f1f4f8f3ced4f1f4f8f4f7f9e7ecf6eaeff7f4d9dde7e3eef4f7f9f4bdc3f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9e0e6f5edf1f8f4f7f9dbe2f4f4f7f9dce3f4f4f7f9f4f7f9dce3f4f4f7f9dee5f5f2f5f9f4eef1f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9dee4f5e4eaf6e9eef7e6ecf7e7ecf7e9eef7f4f7f9e5ebf6ebeff7f4f7f9dce4f5f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f0f4f8dde4f5f4f7f9c4d0f0f4f7f9dae2f4f4f7f9f3f6f8d3dcf3eff3f8e6ebf6eef2f8f4f7f9f3f6f8f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9e0e6f5acbcecf4f7f9c1cdf0d0d9f2f4f7f9c4cff0f4f7f9f3f6f8f3f6f8f4f7f9f4f7f9f5f8faf4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f9e1e8f6f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f2f5f7f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f2f5f7f1f4f6f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f1f4f6f1f4f6f3f5f7f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f0f3f5eff2f4f1f4f6f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f4f7f9f4f7f9f4f7f9f2f5f7f1f4f6eff2f4"
+        c3: "1912451a13461a13471a13461a13461b13471b13471a13471b13481a13471b13471b13471a12461b13471b13471b14481a13471a13471a12451a13461b13461a12461a12461a12461a13471a13471b13471b13471a13471a13471b13471a13471a13471a13471a13471a12461a12451b13461b13471a12461b12461b12461b13471a12461b13471a13461b14481a13481a13481b14481a13471a13471a13471a13461c13461b13461b13461a12461a12461a12461b13461a12461a12461b13461b13471a13481a13481a13481a13471b13471a12461a12461c13461b13461c13461b13461c13461b13461b13461b13461b13461a13461a13471b14491b14491b14491b14481b13471b12461b13461c13461c13461c13461b13461b13461b13461b13461b13461b13461a12461a13471a13491b14491b13491a13481b13471b13461b13461c13461c13461c13461b13461b13461b13461c13461c13461b13461b13461b13481a13491a14491a13491a13471a13461a12461c13461d13461d13461d14471b13461b13461b13461c14471b13461c13461b13461b14481b14491a14491a13491b13481b13461a12461b13461d13461c13461c13461b13461b13461b134623154755204973274b72264b54204a2215491b144a1a13481a13471a13461b13461b13461c13461d13461b13461b13462515478e2d4de94153f44454f44554f44453f44554e844559030512415491b14481b13471b13461b13461e14471d13461b1346331948d03c51f44554f44453f44453f44453ea4253ba3850a43451ab3651ac36513219491b13471a12461b13461d13461c1346221446cd3c52f44453f44453f44453e646588933543a204f311d4d391a493018491a134823184f1a21701a13471b13471d13461c1346872c4df44454f44554f44554c83a51cd9bb0d49db0cd98b0d29aaef44554f44655db4053832c4e212d8e1a309a1a13481e13461f1446e14053f44554f44554dc3f522c1647e9ebf0c0a6bb8073afc0c3e7f44453f44554f34454f34554c9405e1e40c61b2d921e1346471d49f34554f44655f4465562244b511f4af3dde1b6445d943b5de8d3dff44454f44554f44453f44655f44756462a6f1b43d01e134663234af34453f44655da40541c1448c73b51eedde3ed8692e67887eedce3d95a70ce5f77ce627acf627aef4a5a62254e1b35a81f134661234ae1445e8d8ed24f5fc86077cd9a68a9eedfe5bdc0e5bec0e5ecdde4b9879d7d73976357818c85a8ef5b6b5f244e1a257b1f1346401b48dd45614264d81a43d12048d27d60b2b4b9e5ccd6f2ccd6f2b4b9e5a5778e2c23531c134657527cf1606f3e1d4d1a1e661f14461d1346bf3f608097e32b51d45977dc9373b7dad9ecbcc9efbcc9efd9d8ecad7f9539305d1e154869668bd3596d1b144a1b1f691f13461d13466a365eb4add6a7a1d39592cfc38fb2f47d88f0808df07f8cf47d88e05a6bca556abc475fd35f72712f551a144a1b28811f13461d13463c3561b6bedc3c50af3f51adb999c2f44554f44554f44453f44454f44453f44554f44453b536501c14491a144a1b39b41e13461e14473b35617d91d8aebcea93a5e09e91bce94354f44554f44554f44453f44453f44454b336502515471b14491b277f1b42cc1e13461c1346322c5a99a1ca2736943d4ea69597b64f1e49e24052f44453f44453cb3b516a254b1d13461b13471a24791a42ce1a267e1d13461c13461b13461a13471a13471b13471b17541c36a62c3cb14e378e3121611c164e1c18531c22711b36a91a42cd1b27811b14491b13461c13461a12461b13471a13471b13471b13461c14491d287f1c3cb91c44d11c45d11b44d11b41ca1b329f1a1b5e1a13481b14491a12461b13461b13461a12461b13461c13461c13461c13461d14461c13461c17501c1c5f1b1a5a1b13481b13471b14481b14491a13481a13461b13461b13461c13461c13461c13461c13461d13461d13461c13461c13461b12461a12461a13461a13471b13471a13471a13471a13471a13461b13461d13461d14461d14471d13461d13461e14471d13461c13461a12461b13471b13471b13471b13471a13471b1347221548912e4e68254b78284c1d13461d13461e14461f14471e14461e14471b13461a13461a13471b13471b13471b13471a12461b13462f18497c294d5e224a892c4d1e13461f14471f14471e13461f14471d13461b13461b13471b14481b14481b13471b13471a12461a13461b134871274c4c1e495a214a1f14471f14472014471e13461f14471e13471b13461b13471b13481a13481b13471b13471b13461a12451a14481a13471c13461e13461f13462014472014471f13461e13461e14471b13461a13471b14481a13481a13471a12461b13461a1245",
+        r1: "14121b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121ca8889dcba1b9c7a1b8c6a0b81c182214121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c19141ecccdd2aac9d46da4b6b8d1db1c1a2414121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c361d2c6e2e4594b6c197628177486b90c2ce1e2a3516273314121c14121c14121c14121c14121c14121c14121c16141e6a54656c55657457695e4959c4cacfd67491db597dd8e3e91d1a24162430172f3b14121c14121c14121c14121c14121c14121c1d1b25e1d0deb9b7c9a9afc2b3aab9c3bbc5e2d7e2e0d4dfe2d8e21f273314151f16273316253014121c14121c14121c14121c14121c1f1d27a8c7d24d92a7438ca17797a6cccdd2eceef2eceef2eceef21f2d39193e4b14121c18364314121c14121c14121c14121c14121c1f1d2789becb7ba8b984b0bf88aab6cccdd2eceef2eceef2eceef21d1b261b546315172118334014131d14121c14121c14121c14121c1d1b25cfd0dc6795ab75a0b4bdb5c180808796969c95969c94959b1816201a4958151d27172e3a15172114121c14121c14121c14121c1f1d27eceef2eceef2eceef2cacacf14121c14121c14121c14121c14151f1b526114141e18344014131d14121c14121c14121c14121c1f1d27eceef2eceef2eceef2cacad014121c14121c14121c14151f193e4b18384514121c18354114121c14121c14121c14121c14121c1e1d27eceef2eceef2eceef2cbcad0311b29432132172f3b1b4d5c193b4814141e172b3716212c14121c14121c14121c14121c14121c1d1b25e1d5e0e1cbd8e1d6e1c0b5c114121c15121c151e2815172214121c172b37172b3714121c14121c14121c14121c14121c14121c1f1d27ecdee6ecaabdecbccbcbbec73d1f2f4e2436151f2a172e3a18344116222d14121c14121c14121c14121c14121c14121c14121c1f1d27eceaefecb3c4ecc8d4cac8ce2718253c1f2e15182315182214121c14121c14121c14121c14121c14121c14121c14121c14121c18162088898f8b818a8b8b9275747b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c5c5b63403f486f6e7614121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c16141e8a8a9147464e69687014121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c67676e39384156555d14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c13121b14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121c14121b",
+        f1: "fadb01fcdd01fddf01fedf00fee000fee001fee001fee000fee001fee001fee001fee001fee000fee001fee001fddf01fcdd00fadc02fbdd01fddf01fedf01fee000fee000fee000ffe000fee000fee001fee001fee001fee000fee001fee000fedf00fedf00fdde00fbdd01fcde01fedf01fee002fee000fee001fee001ffe102fee000ffe101fee000fee001ffe001fee001fee001fee001fee001fedf00fdde01fdde01fedf00fee001fee000fee000fee000fee001fee000ffe001fee001fee001fee000fee000fee001fee000fee001fee000fddf01fedf01fedf00fee001fee000ffe001fee000ffe001ffe001fee001ffe001fee001fee002fee002fee001fee002fee001fee001fedf01fee000fee000fee000fee000fee000fee000fee001ffe000fee000fee000fee000fee001fee001fee001fee001fee001fee001fee001fee000fee000fee001fee000ffe000fee000fee001fee001fee001fee001fee001fee001fee001ffe001fee000ffe000fee000fee001fee001ffe001fee001fee000fee000fee001fee001f2d400d7bf01d6be01d9bf02e7cc01ffe001fee000fee001fee001fee000ffe001fee001ffe000fee001fee000fee000fee000fbdd00564c4734334b35344c353647a39600ffe002fee000fedf00fee000fee001ffe000fee000fedf01fee000ffe001fee001fedf01f9b71cd4ccdd898dd06671cdaaacdc44638d879878c8bf36fee002fee001fee001ffe001fee002fee001fee000fee002febb1cfb4d6c911f7dacb7e96581e2728be2778cdb908a24b8b54671898d456fb8c2bb3dfee000fee001fee001fee001fee000febe1bf3347b52177b8e1f7daeb9f1586fd26b81d9a4b4f0aa5359fedf01fee001e8d317597ba5909c6efee001fee000fee000fee002fc536654187bb5247ef92d80bdaed45c5094554e96aba2d08b1f7dfea32efee001fee001fddf026b86929ea560fee001fee000fec51599217d881f7dfe2e81f92d80d2a869f1e29ef2e19ebc96669e217dfe6778feeb5efee73bfee109fadd054770b7ffe001ffe000faac263e157bf82f82fe2f81f62d80b3a85fd9e0cbdbe1cabcb260ac237efe4d81feef7ffeef7ffeee75fee52ac3bd3cfee000fee000bea62f7e1e7efe3082fe3082fa2e81ceae74bc9d59cbaa5ac8af74a5227efe5882fef07ffeef7ffeef7ffeef7ffee527fee001fee0018a9770b62a87fe3182fe3082f92e81e0d4e8b8c1e3bac2e3d7cfe7a3227dfe8d81feef7ffeef7ffeef7ffef07ffeee78fee000fee000768d88ce766aff3183fe3082fa2e81b5bff4d2defcd2defcafbef4a7327cffe080feef7ffef080fff080fef080feef7ffee001fedf007c9182c7be38fe8149fe3282fc2f81e0def6c0d1fbc0d1fbd8def7ab9178feef7ffeef7ffeef7ffeef7ffeef7ffeef7ffee000fee001a0a65d9fa65ffee001feba20f97c83c5bad9c7bedec5bddebdb8d6a5a175feef7ffeef7ffeef7ffeef80feef7ffeef7fffe000fee001e2cf1d5579a8fee001fee001f9ea7bfcfbf8fecce0fecce0f5f6f7a39e74feef7ffeef7ffeef7ffeef7ffeef7feee485fee000fee003fee0015a7ca4d1c52efee002fae75dfde8ecffa7caffa6c9f5e2ebb0aa76feef7ffeef7ffeef7ffeef7ffeef80849dbafee001fee000fee000dccb23456fb8f4da0afae12dd4cfe1d4c7e1d4c7e1cbc8dfa5a074feef80feef7ffeef7ffeef7fcccd954c77ccffe000fee001fee001fee001b3b24b4f75aee9d111efececdedff2a2acebc6cbeba39f74feef7ffef080feef7fc9cc994170dae6d644fee000fee001fee000fee001ffe001c0ba403f6abef6f7f98f4092733491cfd6f2aba776feef7fe6df8b7b97be517ad0e8d848fee002fee000fee001fee001fee000fee001fee001f2d80dfbfbf4f95498de4390f5f7fa5d80c74774d5537ac3b2b673fde218fee002fee001fedf01fee001fee001fee001fee001ffe101fee000fee73bfed434fed334fde63ddfcd20fadd05fee001fee001fee001fee001fedf01fedf01fee001fee000fee001fee001ffe001fee000fee000ffe001fee001fee001fee000fee001fee002fee001fee001fee001fedf01f3d800697f01909802989d01ffe000fee000fee001ffe102fee001fee002ffe001fee000fee000ffe001fee001fee001fedf00fddf01f8db009ea100c0b7018d9601fee000fee001fee002fee001ffe002fee001fee001fee001fee001fee001fee001fee001fedf01fcde01fadc009ca001c9bd01b8b202fee001fee001fee002fee000fee001ffe001fee001fee001fee001fee001fee001fee001fddf02fcdd01f9db01fcdd01fddf01fee001fee000fee002ffe001fee000fee000fee002fee001fee000fee001fee001fee001fddf01fcdd01fadc01",
+        sheet: "eff1f3f1f4f6f3f6f8f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f2f5f7f1f4f6eff2f4f0f3f57d7997655f82dfe1e8585076a19eb4f4f7f9f4f7f9f4f7f9f4f7f9eef2f8dee5f5dce3f5e5ebf6f4f7f9f3f6f8f2f5f7f0f3f5e2e4ea5b557b7f7a97a39fb5bcbbca544c73f4f7f9f4f7f9e2e8f6b0beed95a8e893a7e793a7e793a7e79dafe9c8d3f1f0f3f7f2f4f6dddfe6716d8d9692aab9b7c8c3c2d0595278f4f7f9c8d3f194a8e893a7e7a5b6eabcc9efbfcbefb2c1ed99ace892a6e7a5b6eae6ebf5dee0e76f6a8b9491a9b3b0c2e5e6ec514971c7d1ef948dc6a17dafdca1b7f4d0d5f4f5f7f4f7f9f4f7f9eef2f8becaef93a7e79dafe8f1f3f6463f6a403964b2b1c3423a65432652963d5fa9334fed4353f44554f44554f35865f4a9b1f4f4f6f4f7f9f4f7f9d0d9f294a8e7f3f6f8e6e8eee0e1e8f4e9ecd95e6f9d304e9e314eec4253f44453f44453f44454f44554f44655f4717df4e9ecf4f7f9f4f7f9c4cff0f4f7f9f4f7f9f4eef1f46673d43d51a5526dd56072f46471f44453f44454f44554f44554f44756f44756f46874f4eef1f4f7f9f1f5f8f4f7f9f4f7f9f48c96f44655b13650dcddeda5b6ebe3d7e6f44554f44454f44453f44554f44756f44957f34655f48c96f4f7f9f4f7f9f4f7f9f4d5d9f44756f2465698314fdadced95a9e7b0addcf44554f44453f44554f44554f44756f44958f44756f44655f4d4d9f4f7f9f4f7f9f4818cf44655e64455922f4fdadcedaabaecddd2e4f44454f44554f44554f44655f44857f44958f44655f44453f4818cf4f7f9f4eef0f44958f44655d84155933050dcddedadbcecdee5f5bfcbefbecbefe2e8f6e0e6f5e5e1eef44a59f44756f44453f44a58f4edf0f4c3c9f44453f44655d44055923050dadcec93a7e790a4e65972d27761a0db9caed99aaedfadbdf44958f44655f44453f44453f4c3c9f4a1aaf34454f44756d84255913050dadcedd9e1f4ced8f2797cc47871b5dbcfe1d9899ce0cadaf44a59f44756f44453f44453f4a1aaf48c96f44453f44655e1435594304fdca4b3ebadb9e6c5d2ddc2d4dbc2d4e8c6d3ea9aa8eda9b6f44957f44655f44453f44554f48d97f4848ef44453f44655f14656942f4fc33a51f44453ee8b98d996a9da96a9ee8a98f44554f44857f44958f44655f44453f44453f4848ef48b95f44453f44655f44655aa3450a6334ff44453ee8a98d997abd997abee8a98f44554f44756f44857f44655f44554f44453f48b94f49ea6f44453f44554f44655cc3d52932e4edc3f52f0808de4cddbe4cddcf07f8df44554f44756f54857f44655f44453f44453f49ea6f4bec4f44453f44554f44554f044549c304ea4324ef24453f44554f44554f44554f34756f44655f44857f44554f44453f44453d1a1bdf4eaedf44857f44453f44554f44554d13c51932e4eb63650f34454f44554f44655f44655f44655f44655f44554f44453de415598a1ddf4f7f9f4e2e5f4dfe3f4e0e3f4dfe3f4e0e3eadde3e8dde3f1dee3f4dfe3f4d9ddf4e0e3f4e0e4f4dfe3f4e0e4f4dfe3ebdfe5e9eef7f4f7f9f3f6f8f4dce0f4f7f9f4e8ebf3c4cbf4f7f9f4f7f9f4f7f9f4f7f9eccfd9f4f7f9f4e3e6f4f2f4f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9efcbd3e8edf7f4f7f9dfe6f5f1f4f8f3ced4f1f4f8f4f7f9e7ecf6eaeff7f4d9dde7e3eef4f7f9f4bdc3f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9e0e6f5edf1f8f4f7f9dbe2f4f4f7f9dce3f4f4f7f9f4f7f9dce3f4f4f7f9dee5f5f2f5f9f4eef1f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9dee4f5e4eaf6e9eef7e6ecf7e7ecf7e9eef7f4f7f9e5ebf6ebeff7f4f7f9dce4f5f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f0f4f8dde4f5f4f7f9c4d0f0f4f7f9dae2f4f4f7f9f3f6f8d3dcf3eff3f8e6ebf6eef2f8f4f7f9f3f6f8f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9e0e6f5acbcecf4f7f9c1cdf0d0d9f2f4f7f9c4cff0f4f7f9f3f6f8f3f6f8f4f7f9f4f7f9f5f8faf4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f9e1e8f6f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f2f5f7f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f2f5f7f1f4f6f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f1f4f6f1f4f6f3f5f7f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f0f3f5eff2f4f1f4f6f3f6f8f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f4f7f9f3f6f8f4f7f9f4f7f9f4f7f9f2f5f7f1f4f6eff2f4"
       };
       return { REFS };
     })();
     $m["check.js"] = (() => {
-      const { paper } = $m["view.js"];
-      const { text, wide, wrap, box, button, clear, settle } = $m["ui.js"];
-      const { ears, awake, now, share, stay, size, disk, risky, rouse, hear, makeCanvas, blank, attempt, blends, remark, remarks, troubles } = $m["plat.js"];
+      const { audio, press, layout } = $m["view.js"];
+      const { G, go, $ } = $m["state.js"];
+      const { document, leaf } = $m["dom.js"];
+      const { compose: lay, drop, tally } = $m["glass.js"];
+      const { cost, scales, still, sheet, drain, gauge } = $m["bench.js"];
+      const { text, wide, wrap, box, button, clear, settle, shown, hit } = $m["ui.js"];
+      const { P, ears, awake, now, share, stay, size, disk, risky, rouse, hear, makeCanvas, blank, attempt, blends, remark, remarks, trouble, troubles } = $m["plat.js"];
+      const { spent } = $m["host.js"];
+      const { deaf } = $m["hand.js"];
+      const { DAY } = $m["dress.js"];
+      const { LEVELS } = $m["course.js"];
+      const { pieceOf } = $m["piece.js"];
+      const { act } = $m["play.js"];
+      const { menu } = $m["screens.js"];
       const { given, distrust } = $m["ramp.js"];
       const { tank } = $m["tank.js"];
-      const { stat, waiting } = $m["notes.js"];
+      const { stat, waiting, thin } = $m["notes.js"];
       const { VOICES } = $m["synth.js"];
       const { store } = $m["store.js"];
       const { REFS } = $m["refs.js"];
+      const E = { on: false, asking: "", rows: null, review: null };
+      const node = Object.assign(leaf(null), { hidden: true });
+      node.id = "exam";
+      node.poke = (x, y) => {
+        const b = hit(x, y);
+        if (!b) return;
+        audio.unlock();
+        b.f();
+      };
+      document.body.append(node);
+      let latest = null;
+      function paper(f) {
+        var _a;
+        latest = f;
+        const c = (_a = node.pic) != null ? _a : node.pic = makeCanvas();
+        const [w, h] = [P.W, P.H].map((v) => Math.round(v * P.dpr));
+        if (c.width !== w || c.height !== h) Object.assign(c, { width: w, height: h });
+        const g = c.getContext("2d");
+        g.setTransform(P.dpr, 0, 0, P.dpr, 0, 0);
+        f(g);
+        node.stain();
+        return c;
+      }
+      hear("resize", () => E.on && latest && paper(latest));
+      const open = (on) => {
+        E.on = on;
+        node.hidden = !on;
+        deaf.now = false;
+      };
+      const seen = () => E.on && shown();
+      const leaveTo = (f) => () => {
+        open(false);
+        layout();
+        f();
+      };
+      const home = leaveTo(() => go.title());
+      E.leave = home;
+      const third = leaveTo(() => go.open(LEVELS[2], { card: false, first: [] }));
+      const quit = () => {
+        keep = null;
+        disk.removeItem(LAST);
+        stay(false);
+        home();
+      };
       const LAST = "duiwei.exam";
       const read = () => {
         const d = attempt("读上次的体检", () => JSON.parse(disk.getItem(LAST)));
@@ -5246,12 +12132,18 @@ try {
       };
       let keep = null;
       let gone = false;
-      hear("blur", () => (gone = true, keep == null ? void 0 : keep()));
-      hear("focus", () => (gone = false, keep == null ? void 0 : keep()));
-      attempt("监听内存", () => wx.onMemoryWarning((e) => {
-        var _a;
-        return remark("内存告急 ".concat((_a = e == null ? void 0 : e.level) != null ? _a : "")), keep == null ? void 0 : keep();
-      }));
+      hear("hide", () => (gone = true, keep == null ? void 0 : keep()));
+      hear("show", () => (gone = false, keep == null ? void 0 : keep()));
+      attempt(
+        "监听内存",
+        () => wx.onMemoryWarning((e) => {
+          var _a;
+          remark("内存告急 ".concat((_a = e == null ? void 0 : e.level) != null ? _a : ""));
+          keep == null ? void 0 : keep();
+          if (G.mode !== "suite") attempt("扔掉用不着的音", thin);
+          attempt("收内存", () => wx.triggerGC());
+        })
+      );
       const why = () => [...troubles, ...remarks.filter((t) => t.startsWith("内存告急"))].map((t) => t.replace(/\s+/g, " ").slice(0, 120)).join("；");
       const frames = (n) => new Promise((ok) => (function f() {
         n-- > 0 ? requestAnimationFrame(f) : ok();
@@ -5304,10 +12196,9 @@ try {
         return c;
       }
       const CUTS = [400, 160, 130, 110, 95, 85, 75, 66, 58, 50, 44, 38];
-      function report(K, rows, wrong) {
-        const { G, P } = K;
-        const { css } = G.look;
-        const look = { ink: css.ink, sheet: css.paper };
+      function report(rows, wrong) {
+        const css = DAY;
+        const look2 = { ink: css.ink, sheet: css.paper };
         const from = {};
         let made = null;
         const plan = (g, size2, cut) => {
@@ -5329,11 +12220,12 @@ try {
           }
           return [at, y - size2 / 2];
         };
-        return (doing, extra, head = "做完了，把这一页截图发回来", again = false) => made = paper("page", [0, 0, P.W, P.H], (g) => {
+        return (doing, extra, head = "做完了，把这一页截图发回来", again = false) => made = paper((g) => {
           var _a;
           clear("page");
           box(g, 0, 0, P.W, P.H, 0, css.paper);
           text(g, "真机体检", 18, P.top + 12, { size: 20, color: css.ink });
+          if (doing) button(g, "page", 112, P.top - 4, 74, 32, "不测了", quit, { ...look2, size: 13 });
           const say = doing != null ? doing : head;
           let fit = 12;
           while (fit > 9 && wide(g, say, fit, false) > P.W - 34) fit -= 0.5;
@@ -5369,45 +12261,58 @@ try {
           const b = P.H - P.foot - 58;
           text(g, again ? "先截下这一页，再点「重做一遍」" : "再点「看第三关」截一张棋盘，一起发回来", P.W / 2, b - 14, { size: 12, bold: false, color: css.ink, align: "center" });
           const w = (P.W - 52) / 3;
-          button(g, "page", 16, b, w, 46, "发给自己", () => share(made), { ...look, big: true });
-          again ? button(g, "page", 26 + w, b, w, 46, "重做一遍", K.check, look) : button(g, "page", 26 + w, b, w, 46, "看第三关", () => K.open(2), look);
-          button(g, "page", 36 + w * 2, b, w, 46, "回首页", K.home, look);
+          button(g, "page", 16, b, w, 46, "发给自己", () => share(made), { ...look2, big: true });
+          again ? button(g, "page", 26 + w, b, w, 46, "重做一遍", start, look2) : button(g, "page", 26 + w, b, w, 46, "看第三关", third, look2);
+          button(g, "page", 36 + w * 2, b, w, 46, "回标题", home, look2);
         });
       }
-      function kept(K) {
+      function kept() {
         const last = read();
         if (!last) return null;
-        if (!last.at) return report(K, last.rows, []);
-        const show = report(K, last.bad ? [...last.rows, ["当时报过", last.bad, -1]] : last.rows, []);
+        if (!last.at) return report(last.rows, []);
+        const show = report(last.bad ? [...last.rows, ["当时报过", last.bad, -1]] : last.rows, []);
         return () => show(null, null, "上次到「".concat(last.at, "」").concat(last.out ? "切出去了" : "就断了", "，没做完"), true);
       }
       const BACK = "退出去再回来";
-      function examine(K) {
+      function start() {
+        menu(false);
+        open(true);
+        examine().catch((e) => E.on && trouble("体检", e));
+      }
+      function look() {
+        var _a, _b;
+        menu(false);
+        open(true);
+        ((_b = (_a = E.review) != null ? _a : kept()) != null ? _b : start)();
+      }
+      const done = () => !!E.review || !!read();
+      function examine() {
         return __async(this, null, function* () {
-          var _a, _b;
-          const { G, P, press } = K;
+          var _a, _b, _c, _d;
           const { gl } = press;
           const rows = [];
           const wrong = [];
-          const page = report(K, rows, wrong);
+          const page = report(rows, wrong);
           const cut = read();
           let at = "";
           const left = [];
           gone = false;
           const save = () => {
-            if (gone && at && !G.asking && !left.includes(at)) left.push(at);
+            if (!E.on) return;
+            if (gone && at && !E.asking && !left.includes(at)) left.push(at);
             disk.setItem(LAST, JSON.stringify({ build: BUILD, rows, at, out: gone, bad: why() }));
           };
           keep = () => at && save();
           const show = (doing, extra) => {
-            if (G.page !== "check") return;
+            if (!E.on) return;
             save();
             page(doing, extra);
           };
           const put = (n, v, ok = 0) => (rows.push([n, v, ok]), save());
           const step = (name, f) => __async(null, null, function* () {
-            if (G.page !== "check") throw Error("中途离开了");
+            if (!E.on) throw Error("中途离开了");
             at = name;
+            E.asking = "";
             show("正在测：".concat(name, "……"));
             yield frames(2);
             try {
@@ -5418,7 +12323,7 @@ try {
           });
           const ask = (name, q, answers) => new Promise((ok) => {
             at = name;
-            G.asking = q;
+            E.asking = q;
             show("还有几个问题要你回答", (g) => {
               const y = P.H - P.foot - 196;
               box(g, 12, y, P.W - 24, 184, 4, css.ink);
@@ -5428,17 +12333,17 @@ try {
               answers.forEach((a, i) => button(g, "page", 32 + i * (w + 10), y + 114, w, 50, a, () => ok(a), { ink: css.paper, sheet: css.ink, big: true, size: 16 }));
             });
           });
-          const { css } = G.look;
+          const css = DAY;
           stay(true);
           yield step("手机", () => __async(null, null, function* () {
-            var _a2, _b2, _c, _d, _e;
+            var _a2, _b2, _c2, _d2, _e;
             const d = ((_a2 = wx.getDeviceInfo) != null ? _a2 : wx.getSystemInfoSync)();
             const a = ((_b2 = wx.getAppBaseInfo) != null ? _b2 : wx.getSystemInfoSync)();
             const power = yield new Promise((ok) => {
               setTimeout(ok, 600);
               attempt("读电量", () => wx.getBatteryInfo({ success: ok, fail: () => ok() }));
             });
-            const model = String((_c = d.model) != null ? _c : "");
+            const model = String((_c2 = d.model) != null ? _c2 : "");
             const more = [
               d.memorySize > 0 && "内存 ".concat(round(d.memorySize / 1024), " GB"),
               d.cpuType,
@@ -5446,12 +12351,12 @@ try {
               (power == null ? void 0 : power.isLowPowerModeEnabled) && "开着省电模式，帧数可能被压低",
               a.enableDebug && "开着调试"
             ].filter(Boolean);
-            put("手机", ["".concat(model.toLowerCase().includes(String(d.brand).toLowerCase()) ? "" : "".concat((_d = d.brand) != null ? _d : "", " ")).concat(model), (_e = d.system) != null ? _e : "", "微信 ".concat(a.version), "基础库 ".concat(a.SDKVersion), ...more].join("，"));
+            put("手机", ["".concat(model.toLowerCase().includes(String(d.brand).toLowerCase()) ? "" : "".concat((_d2 = d.brand) != null ? _d2 : "", " ")).concat(model), (_e = d.system) != null ? _e : "", "微信 ".concat(a.version), "基础库 ".concat(a.SDKVersion), ...more].join("，"));
             if (cut == null ? void 0 : cut.at) put("上次体检", "到「".concat(cut.at, "」").concat(cut.out ? "时切到后台，没再回来" : "就断了").concat(cut.bad ? "；当时报过：".concat(cut.bad) : ""), cut.out && cut.at !== BACK && !cut.bad ? 0 : -1);
             const s = size();
             const moved = s.windowWidth !== P.W || s.windowHeight !== P.H;
-            put("屏幕", "".concat(P.W, "×").concat(P.H, "，").concat(round(P.ratio, 2), " 倍").concat(moved ? "，现在变成 ".concat(s.windowWidth, "×").concat(s.windowHeight) : "", "；试跑包 ").concat(BUILD, "；胶囊 ").concat(Math.round(P.top), "～").concat(Math.round(P.under - 8), "，底边留 ").concat(Math.round(P.foot), "；画成 ").concat(round(P.dpr, 2), " 倍"), moved ? -1 : 0);
-            put("启动", "从第一行代码到首页画出来 ".concat(G.boot, " 毫秒，开场量显卡一帧 ").concat(round(G.gauge), " 毫秒"), G.boot < 2500 ? 1 : -1);
+            put("屏幕", "".concat(P.W, "×").concat(P.H, "，").concat(round(P.ratio, 2), " 倍").concat(moved ? "，现在变成 ".concat(s.windowWidth, "×").concat(s.windowHeight) : "", "；编号 ").concat(BUILD, "；胶囊 ").concat(Math.round(P.top), "～").concat(Math.round(P.under - 8), "，底边留 ").concat(Math.round(P.foot), "；画成 ").concat(round(P.dpr, 2), " 倍"), moved ? -1 : 0);
+            put("启动", "从第一行代码到标题画出来 ".concat(tally.boot, " 毫秒，开场量显卡一帧 ").concat(round(gauge.ms), " 毫秒"), tally.boot < 2500 ? 1 : -1);
             const t = now();
             for (let i = 0; i < 3; i++) VOICES.celesta(48e3, 72 + i);
             const ms = (now() - t) / 3;
@@ -5460,7 +12365,9 @@ try {
             disk.setItem("probe", "ok");
             const back = disk.getItem("probe") === "ok";
             disk.removeItem("probe");
-            put("头三关", "过了 ".concat(Object.keys(store.data.solved).length, " 关，存档").concat(back ? "读得回来" : "读不回来").concat(G.sung === void 0 ? "" : "，排一首曲子 ".concat(G.sung, " 毫秒")), back ? 1 : -1);
+            const t1 = now();
+            for (let i = 0; i < 4; i++) pieceOf(LEVELS[2], [0, 1, 2, 1, 3, 2]);
+            put("存档", "一共 ".concat(LEVELS.length, " 关，过了 ").concat(Object.keys(store.data.solved).length, " 关，存档").concat(back ? "读得回来" : "读不回来", "，排一首曲子 ").concat(round((now() - t1) / 4), " 毫秒"), back ? 1 : -1);
           }));
           yield step("二维画布", () => {
             var _a2, _b2;
@@ -5477,7 +12384,7 @@ try {
                 q.fillStyle = "rgb(255,0,0)";
                 q.fillRect(b.width - 2, n - 2, 2, 2);
                 const ok = q.getImageData(b.width - 1, n - 1, 1, 1).data[0] > 200;
-                K.drop(b);
+                drop(b);
                 return ok;
               }, false)
             );
@@ -5502,7 +12409,7 @@ try {
               const t = now();
               let shot = null;
               try {
-                shot = id === "sheet" ? K.sheet() : K.still(id, SHOTS[id]);
+                shot = id === "sheet" ? sheet() : still(id, SHOTS[id]);
               } catch (e2) {
                 out.push("".concat(NAME[id], " 没画成，").concat(words(e2)));
                 ok = -1;
@@ -5523,45 +12430,63 @@ try {
           yield step("快慢", () => __async(null, null, function* () {
             var _a2;
             const ms = [];
-            for (const d of K.scales()) {
-              ms.push([d, K.cost(d, 5)]);
+            for (const d of scales()) {
+              ms.push([d, cost(d, 5)]);
               yield frames(1);
             }
             put("画一帧", ms.map(([d, t]) => "".concat(round(d, 2), " 倍 ").concat(round(t), " 毫秒")).join("，"), ((_a2 = ms.find(([d]) => d === P.dpr)) == null ? void 0 : _a2[1]) < 16 ? 1 : -1);
             const t0 = now();
-            for (let i = 0; i < 3; i++) page("正在测：快慢……"), K.tick(), K.drain();
+            for (let i = 0; i < 3; i++) page("正在测：快慢……"), lay(press, false), drain();
             put("整屏界面", "重画加重传 ".concat(round((now() - t0) / 3), " 毫秒"));
+            const book = JSON.stringify(store.data);
             const keys = [0, 1, 2, 3, 3, 0, 2, 0, 2, 0];
-            const gaps = [];
-            G.auto = true;
-            try {
-              K.open(2);
-              yield sleep(200);
-              Object.assign(G, { js: 0, frames: 0 });
-              let i = 0;
+            const watch = (ms2, each) => __async(null, null, function* () {
+              const gaps = [];
+              Object.assign(spent, { js: 0, frames: 0 });
               const from = now();
               let was = from;
-              let next = from;
-              while (now() - from < 3200) {
-                if (now() >= next) {
-                  K.act(keys[i++ % keys.length]);
-                  next += 330;
-                  if (G.won) K.open(2);
-                }
+              while (now() - from < ms2) {
+                each(now() - from);
                 yield frames(1);
                 gaps.push(now() - was);
                 was = now();
               }
+              const slow = gaps.filter((d) => d > 25).length;
+              const fps = 1e3 / mean([...gaps].sort((a, b) => a - b).slice(0, -1));
+              return ["平均每秒 ".concat(Math.round(fps), " 帧，").concat(gaps.length, " 帧里慢的有 ").concat(slow, " 帧，最慢 ").concat(Math.max(...gaps), " 毫秒，脚本每帧 ").concat(round(spent.js / spent.frames), " 毫秒"), fps > 50 && slow < gaps.length * 0.12 ? 1 : -1];
+            });
+            const settled = (mode) => __async(null, null, function* () {
+              const stop = now() + 4e3;
+              while ((G.mode !== mode || G.busy) && now() < stop) yield frames(1);
+            });
+            try {
+              node.hidden = true;
+              deaf.now = true;
+              go.open(LEVELS[2], { card: false, first: [] });
+              yield frames(3);
+              yield settled("play");
+              let i = 0;
+              let next = 0;
+              const ran = yield watch(3200, (t) => {
+                if (t < next) return;
+                act(keys[i++ % keys.length]);
+                next += 330;
+              });
+              audio.quiet();
+              go.wall();
+              yield frames(3);
+              yield settled("wall");
+              yield sleep(900);
+              const flip = yield watch(2200, (t) => $("wall").scrollTop = 1400 * Math.sin(t / 2200 * Math.PI));
+              put("连着走三秒", ...ran);
+              put("翻海报墙", ...flip);
             } finally {
-              G.page = "check";
-              K.wipe();
-              G.auto = false;
-              K.audio.quiet();
+              store.data = JSON.parse(book);
+              store.save(true);
+              audio.quiet();
+              node.hidden = false;
+              deaf.now = false;
             }
-            const slow = gaps.filter((d) => d > 25).length;
-            const top = Math.max(...gaps);
-            const fps = 1e3 / mean([...gaps].sort((a, b) => a - b).slice(0, -1));
-            put("连着走三秒", "平均每秒 ".concat(Math.round(fps), " 帧，").concat(gaps.length, " 帧里慢的有 ").concat(slow, " 帧，最慢 ").concat(top, " 毫秒，脚本每帧 ").concat(round(G.js / G.frames), " 毫秒"), fps > 50 && slow < gaps.length * 0.12 ? 1 : -1);
           }));
           let runs = false;
           yield step("声音", () => __async(null, null, function* () {
@@ -5571,15 +12496,15 @@ try {
             rouse(c);
             for (let i = 0; i < 90 && (waiting() || !awake(c)); i++) yield sleep(50);
             const a = c.currentTime;
-            const seen = /* @__PURE__ */ new Set();
+            const seen2 = /* @__PURE__ */ new Set();
             const from = now();
             while (now() - from < 500) {
               yield frames(1);
-              seen.add(c.currentTime);
+              seen2.add(c.currentTime);
             }
             const moved = c.currentTime - a;
             runs = moved > 0.2;
-            put("声卡", "".concat(c.sampleRate, " Hz，状态 ").concat((_a2 = c.state) != null ? _a2 : "没写", "，时钟半秒走了 ").concat(round(moved, 2), " 秒、跳 ").concat(seen.size, " 次"), runs ? 1 : -1);
+            put("声卡", "".concat(c.sampleRate, " Hz，状态 ").concat((_a2 = c.state) != null ? _a2 : "没写", "，时钟半秒走了 ").concat(round(moved, 2), " 秒、跳 ").concat(seen2.size, " 次"), runs ? 1 : -1);
             const extra = ["createStereoPanner", "createConvolver", "createDynamicsCompressor", "createDelay", "createBiquadFilter", "createPeriodicWave", "createAnalyser"].filter((k) => typeof c[k] !== "function");
             const got = stat.ms.length;
             put("音色", "解开 ".concat(got, " 个，每个 ").concat(round(mean(stat.ms), 0), " 毫秒，解不开 ").concat(stat.bad, " 个，还剩 ").concat(waiting(), " 个；开头空白 ").concat([...stat.lead].join("、"), "；缺 ").concat(extra.map((k) => k.slice(6)).join("、") || "无"), got && !stat.bad && !waiting() ? 1 : -1);
@@ -5599,13 +12524,13 @@ try {
               put("混响", r.text, r.ok);
             }));
           }
-          if (G.page !== "check") return;
+          if (!E.on) return;
           if (left.length) put("中途切出去过", "正在量".concat(left.map((t) => "「".concat(t, "」")).join(""), "，这几步的数不算，要再做一遍"), -1);
           const tune = () => {
             if (ears()) rouse(ears());
-            K.audio.step([{ voice: 0, midi: 60 }]);
-            setTimeout(() => K.audio.step([{ voice: 0, midi: 64 }]), 350);
-            setTimeout(() => K.audio.step([{ voice: 0, midi: 67 }, { voice: 1, midi: 48 }]), 700);
+            audio.step([{ voice: 0, midi: 60 }]);
+            setTimeout(() => audio.step([{ voice: 0, midi: 64 }]), 350);
+            setTimeout(() => audio.step([{ voice: 0, midi: 67 }, { voice: 1, midi: 48 }]), 700);
           };
           const heard = (name, q) => __async(null, null, function* () {
             for (; ; ) {
@@ -5631,23 +12556,23 @@ try {
                 put("按下到出声", n ? a : "".concat(a, "（没点过「点我」）"), a !== "马上就响" ? -1 : n ? 1 : 0);
                 break;
               }
-              K.audio.step([{ voice: 0, midi: [60, 64, 67, 64][n++ % 4] }]);
+              audio.step([{ voice: 0, midi: [60, 64, 67, 64][n++ % 4] }]);
             }
           }
-          const trips = G.trips;
+          const trips = (_a = tally.trips) != null ? _a : 0;
           if ((yield ask(BACK, "回到手机桌面，数三下，再打开微信，回到这个小游戏（没看见就在微信首页往下拉）。回来了就点「回来了」。", ["回来了", "不试了"])) === "回来了") {
             const c = ears();
-            const out = G.trips - trips;
+            const out = ((_b = tally.trips) != null ? _b : 0) - trips;
             const t = c == null ? void 0 : c.currentTime;
             yield sleep(500);
             const ran = c ? c.currentTime - t : 0;
-            const lost = (_a = gl.isContextLost) == null ? void 0 : _a.call(gl);
+            const lost = (_c = gl.isContextLost) == null ? void 0 : _c.call(gl);
             const e = gl.getError();
             const yet = sings ? yield heard(BACK, "再放一遍琴声，还听得到吗？") : "";
             const said = [
               out ? "出去过 ".concat(out, " 次") : "没收到出去和回来的通知",
               yet && (yet === "听到了" ? "声音还在" : "没声音了"),
-              c && "声卡 ".concat((_b = c.state) != null ? _b : "没写状态", "，时钟半秒走 ").concat(round(ran, 2), " 秒"),
+              c && "声卡 ".concat((_d = c.state) != null ? _d : "没写状态", "，时钟半秒走 ").concat(round(ran, 2), " 秒"),
               lost && "显卡里的东西丢了",
               e && "显卡报错 ".concat(e)
             ];
@@ -5670,12 +12595,12 @@ try {
           stay(false);
           console.log("体检 " + JSON.stringify(rows));
           at = "";
-          G.asking = null;
-          G.report = rows;
-          G.review = () => left.length ? page(null, null, "量到一半切出去过，请再做一遍", true) : page();
-          if (G.page !== "check") return;
+          E.asking = "";
+          E.rows = rows;
+          E.review = () => left.length ? page(null, null, "量到一半切出去过，请再做一遍", true) : page();
+          if (!E.on) return;
           save();
-          G.review();
+          E.review();
         });
       }
       function writing() {
@@ -5703,7 +12628,7 @@ try {
           return { sum: sum / 255, gray, off: (top + bottom + 1) / 2 - H / 2 };
         };
         const word = (bold) => ink(() => text(x, "口国", 10, H / 2, { size: 40, bold, color: "rgb(0,0,0)" }));
-        const thin = word(false);
+        const thin2 = word(false);
         const dot = ink(() => {
           x.fillStyle = "rgb(0,0,0)";
           x.beginPath();
@@ -5711,7 +12636,7 @@ try {
           x.fill();
         });
         const [a, b, d] = [11, 11.5, 12].map((n) => wide(x, "对位一个人的二重奏啊", n, false));
-        return { bold: word(true).sum > thin.sum * 1.06, off: round(thin.off), fine: b > a + 1 && b < d - 1, smooth: dot.gray > 20, whole: Math.abs(dot.sum / (Math.PI * 400) - 1) < 0.04 };
+        return { bold: word(true).sum > thin2.sum * 1.06, off: round(thin2.off), fine: b > a + 1 && b < d - 1, smooth: dot.gray > 20, whole: Math.abs(dot.sum / (Math.PI * 400) - 1) < 0.04 };
       }
       const faint = (c) => {
         const g = c.createGain();
@@ -5810,545 +12735,131 @@ try {
           return { text: "四个时刻的响度 ".concat(db.join("、"), " 分贝").concat(float ? "" : "（读的字节，太轻的算没有）").concat(ok ? "，越来越轻，正常" : "").concat(sides ? "" : "；左右声道分不开，混响只在一边"), ok: ok && sides ? 1 : -1 };
         });
       }
-      return { SHOTS, grid, differ, kept, examine };
+      return { E, seen, SHOTS, grid, differ, start, look, done, still, sheet, cost };
     })();
     $m["main.js"] = (() => {
-      const { P, fine, press, aside, strip, stripAt, paper, cover } = $m["view.js"];
-      const { finger, listenTouch, letGo, comeBack, now, buzz, share, attempt, trouble, remarks, born } = $m["plat.js"];
-      const { text, wide, wrap, box, keycap, button, spot, clear, wipe, shown, hit, where } = $m["ui.js"];
-      const { createScene } = $m["scene.js"];
-      const { initial, step, won, pressed, heard, open: canEnter } = $m["core.js"];
-      const { createAudio, INST, endParts } = $m["audio.js"];
-      const { MODES, pickChord, voicing } = $m["music.js"];
-      const { FIELDS, background, plate, ink } = $m["poster.js"];
-      const { numeralWidth, lettering, letteringWidth } = $m["letter.js"];
-      const { LOOKS } = $m["looks.js"];
-      const { LEVELS, two, ruleOf } = $m["course.js"];
-      const { guide, arrows, stray } = $m["guide.js"];
-      const { pieceOf, print, lookOf, modeOf, fieldOf, tuneOf, artOf } = $m["piece.js"];
-      const { store } = $m["store.js"];
-      const { createInput } = $m["input.js"];
-      const { examine, kept, grid, SHOTS } = $m["check.js"];
-      const FIRST = 3;
-      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-      const audio = createAudio();
+      const { P, fire, hear, letGo, comeBack, now, attempt, trouble, remarks, born, makeCanvas, trial, onResize, remeasure } = $m["plat.js"];
+      const { drain, gauge } = $m["bench.js"];
+      const { probe, tail, spent } = $m["host.js"];
+      const { document, live, stir } = $m["dom.js"];
+      const { layers } = $m["box.js"];
+      const { tally, fine } = $m["glass.js"];
+      const { audio, press } = $m["view.js"];
+      const { reprint } = $m["suite.js"];
+      const { G } = $m["state.js"];
+      const { listen, letAllGo, deaf } = $m["hand.js"];
+      const { start, look, done, seen, E, grid, SHOTS, still, sheet, cost } = $m["check.js"];
+      const { where: spotted } = $m["ui.js"];
+      const $ = (id) => document.getElementById(id);
       for (const k in audio) {
         const f = Object.getOwnPropertyDescriptor(audio, k).value;
         if (typeof f === "function") audio[k] = (...a) => attempt("声音 " + k, () => f(...a));
       }
-      const LANE = Math.round(clamp(P.H * 0.15, 84, 126));
-      const ROW = 56;
-      const BAND = LANE + ROW + P.foot;
-      const G = {
-        page: "home",
-        // home 首页、play 玩、sheet 海报、check 体检
-        L: null,
-        C: null,
-        S: null,
-        stack: [],
-        scene: null,
-        look: LOOKS.canon,
-        field: "blue",
-        cam: null,
-        won: false,
-        auto: false,
-        trips: 0,
-        dirty: 2,
-        stepAt: -1e9,
-        spring: [0, 1, 2].map(() => ({ x: 0, y: 0, vx: 0, vy: 0 })),
-        chord: null,
-        tune: null,
-        art: null,
-        js: 0,
-        frames: 0,
-        redo: true
-      };
-      const go = (page) => {
-        G.page = page;
-        G.since = now();
-        wipe();
-        G.dirty = 3;
-        attempt("收内存", () => wx.triggerGC());
-      };
-      const bin = [];
-      const drop = (c) => bin.push([c, 3]);
-      function empty() {
-        for (let i = bin.length; i--; )
-          if (!--bin[i][1]) {
-            const [[c]] = bin.splice(i, 1);
-            c.width = c.height = 1;
-          }
-      }
-      function home() {
-        audio.quiet();
-        G.look = LOOKS.canon;
-        go("home");
-        const { css } = G.look;
-        const size = Math.min(P.W * 0.36, 190);
-        const top = P.under + P.H * 0.06;
-        const tall = size * 1.5;
-        if (!G.art) {
-          const [c, x] = plate(Math.round(P.W * P.dpr), Math.round(P.H * P.dpr));
-          lettering(x, (P.W - letteringWidth(size)) / 2 * P.dpr, (top + size * 0.25) * P.dpr, size * P.dpr, ink(1, 0), ink(0, 1));
-          G.art = attempt("印标题", () => press.printSheet(c, G.look, { dpr: P.dpr, off: [-3, 2, 3, -2, 0, 0], line: 0 }));
-          drop(c);
-        }
-        paper("page", [0, 0, P.W, P.H], (g) => {
-          clear("page");
-          if (G.art) g.drawImage(G.art, 0, 0, P.W, P.H);
-          else {
-            box(g, 0, 0, P.W, P.H, 0, css.paper);
-            lettering(g, (P.W - letteringWidth(size)) / 2, top + size * 0.25, size, css.a, css.b);
-          }
-          const mid = P.W / 2;
-          let y = top + tall + 6;
-          text(g, "一个人的二重奏", mid, y, { size: 20, color: css.ink, align: "center" });
-          y += 34;
-          text(g, "微信小游戏试跑包　".concat(BUILD), mid, y, { size: 13, bold: false, color: css.ink, align: "center" });
-          y = Math.min(P.H - P.foot - 230, y + P.H * 0.09);
-          button(g, "page", mid - 110, y, 220, 56, "玩头三关", () => open(0), { ink: css.ink, sheet: css.paper, big: true, size: 18 });
-          button(g, "page", mid - 110, y + 72, 220, 52, "真机体检", check, { ink: css.ink, sheet: css.paper, size: 17 });
-          if (G.review) return button(g, "page", mid - 110, y + 140, 220, 44, "看刚才的体检结果", () => (go("check"), G.review()), { ink: css.ink, sheet: css.paper, size: 15 });
-          text(g, "iPhone 先关掉静音键，不然没有声音", mid, y + 156, { size: 13, bold: false, color: css.ink, align: "center" });
-          text(g, "体检一两分钟，做完截图发回来", mid, y + 178, { size: 13, bold: false, color: css.ink, align: "center" });
-        });
-      }
-      const before = () => {
-        var _a, _b;
-        return G.stack.length ? (_b = (_a = G.stack[G.stack.length - 2]) == null ? void 0 : _a.S) != null ? _b : initial(G.C) : null;
-      };
-      const how = () => G.S.t ? "" : G.poked ? "手指滑一下：往哪滑，就往哪走。" : G.L === LEVELS[0] ? "往哪滑就往哪走，回声下一拍照着走。" : "";
-      const spoken = () => how() + guide(G.L.id, G.C, G.S, before()).replaceAll("按", "滑");
-      const area = () => [20, P.under + 26, P.W - 20, P.H - BAND - 104];
-      function stage(L, C, S, { W, H, dpr, area: a, number }) {
+      const { printSheet } = press;
+      press.printSheet = (art, look2, o = {}) => {
         var _a;
-        const look = lookOf(L);
-        const field = fieldOf(L);
-        const scene = createScene(C, look);
-        Object.assign(scene, { pace: 540, wall: 700 });
-        scene.set(S);
-        const cam = scene.camera(W, H, scene.fit(W, H, a));
-        const m = Math.ceil(8 * dpr);
-        const bg = background(Math.round(W * dpr) + 2 * m, Math.round(H * dpr) + 2 * m, {
-          ...artOf(L),
-          field,
-          night: look.night,
-          cx: (a[0] + a[2]) / 2 * dpr + m,
-          cy: (a[1] + a[3]) / 2 * dpr + m,
-          unit: Math.min(W, H - BAND) / 100 * dpr * 0.85,
-          plain: false,
-          aside: [26, 18],
-          number: number && { text: two(L), x: number[0] * dpr + m, y: number[1] * dpr + m, h: number[2] * dpr }
-        });
-        press.setBackground(bg, m);
-        drop(bg);
-        const F = FIELDS[field];
-        Object.assign(scene, { side: F.side, line: F.line, base: (_a = F.hole) != null ? _a : F.f });
-        return { look, field, scene, cam };
-      }
-      const flat = () => G.spring.flatMap((s) => [s.x, s.y]);
-      const draw = ({ scene, cam, look, field }, t, dpr, skew, cut) => press.render({
-        ...scene.build(t),
-        bgOff: skew.map((q) => q * 0.85),
-        cast: FIELDS[field].cast,
-        cam,
-        look,
-        dpr,
-        print: { off: skew.map((q) => q * 0.15), dotOff: skew, reveal: [1, 1, 1], feed: 0, paperNext: look.paper, grain: 1, flat: 0, cut }
-      });
-      function open(i) {
-        const L = LEVELS[i];
-        const p = pieceOf(L, []);
-        const C = p.C;
-        const S = initial(C);
-        audio.quiet();
-        Object.assign(G, { L, C, S, stack: [], won: false, poked: false, stepAt: -1e9, chord: null, tune: tuneOf(L, p) });
-        Object.assign(G, stage(L, C, S, { W: P.W, H: P.H, dpr: P.dpr, area: area(), number: [18, P.top, 46] }));
-        go("play");
-        strip.size(P.W, LANE, P.dpr);
-        strip.reset();
-        stripAt([0, P.H - BAND, P.W, LANE]);
-        need(L, C);
-        heading();
-        queue();
-      }
-      function need(L, C) {
-        const t = tuneOf(L, pieceOf(L, []));
-        audio.prepare([
-          ...C.start.flatMap((_, v) => C.cells.map((_2, k) => [INST[v], t.at(v, k)])),
-          ...C.start.flatMap((_, v) => C.cells.flatMap((_2, k) => [0, 1, 2, 3].map((d) => ["mute", t.ghost(v, k, d)]))),
-          ...endParts(t.end),
-          ...Object.keys(MODES[modeOf(L)].chords).flatMap((c) => {
-            const { bass, pad } = voicing(modeOf(L), c);
-            return [["bass", bass], ...pad.map((m) => ["pad", m])];
-          })
-        ]);
-      }
-      const label = { bold: true, align: "center" };
-      function heading() {
-        var _a;
-        const { css, night } = G.look;
-        const fg = night || FIELDS[G.field].fg === "ink" ? css.ink : css.paper;
-        const x = 18 + numeralWidth("00", 46) + 15;
-        paper("head", [0, P.top - 4, P.W, 60], (g) => {
-          text(g, G.L.name, x, P.top + 13, { size: 20, color: fg });
-          text(g, ruleOf(G.L), x, P.top + 37, { size: 13, color: fg });
-        });
-        const tags = ((_a = G.L.tags) != null ? _a : []).map(([at, word]) => [...G.cam.project(at[0], at[1] + 0.47, -0.34), word]);
-        const ys = tags.map((t) => t[1]);
-        G.tags = tags.length > 0;
-        if (G.tags)
-          paper("tags", [0, Math.min(...ys), P.W, Math.max(...ys) - Math.min(...ys) + 34], (g) => {
-            for (const [x2, y2, word] of tags) {
-              const w = wide(g, word, 13) + 14;
-              box(g, x2 - w / 2, y2 + 6, w, 22, 2, css.ink);
-              text(g, word, x2, y2 + 17.5, { ...label, size: 13, color: css.paper });
-            }
-          });
-        const y = P.H - P.foot - ROW;
-        paper("foot", [0, y, P.W, ROW], (g) => {
-          clear("foot");
-          [["退一步", undo], ["从头来", restart], ["首页", home]].forEach(([t, f], i) => {
-            text(g, t, P.W / 3 * (i + 0.5), y + (ROW - 6) / 2, { ...label, size: 15, color: css.ink });
-            spot("foot", P.W / 3 * i, y, P.W / 3, ROW, f, t);
-          });
-        });
-      }
-      const NOTE = 150;
-      function saying() {
-        var _a, _b;
-        const { css } = G.look;
-        const bottom = P.H - BAND - 16;
-        const oops = !G.auto && !!stray(G.C, G.S, before());
-        const said = G.auto ? "体检正在自己走，先别碰屏幕" : spoken();
-        const d = !oops && said.includes("方框里") ? (_b = (_a = arrows(G.L.id, G.C, G.S)[0]) == null ? void 0 : _a[1]) != null ? _b : -1 : -1;
-        paper("note", [0, bottom - NOTE, P.W, NOTE], (g) => {
-          clear("note");
-          if (G.won) return;
-          const lines = wrap(g, said, 16, P.W - 76);
-          const tail = oops ? 62 : d >= 0 ? 32 : 0;
-          const last2 = wide(g, lines[lines.length - 1], 16);
-          const spill = tail && last2 + tail > P.W - 76;
-          const w = Math.max(...lines.map((l) => wide(g, l, 16)), last2 + (spill ? 0 : tail)) + 28;
-          const h = lines.length * 25 + (spill ? 30 : 0) + 16;
-          const x = (P.W - w) / 2;
-          const y = bottom - h;
-          box(g, x, y, w, h, 2, css.paper);
-          lines.forEach((l, i) => text(g, l, x + 14, y + 21 + i * 25, { size: 16, color: css.ink }));
-          if (!tail) return;
-          const kx = spill ? x + 14 : x + 14 + last2 + 8;
-          const ky = spill ? y + 12 + lines.length * 25 : y + 9 + (lines.length - 1) * 25;
-          if (oops) {
-            box(g, kx, ky, 56, 25, 5, css.ink);
-            text(g, "退一步", kx + 28, ky + 13.5, { ...label, size: 13, color: css.paper });
-            spot("note", kx - 8, ky - 8, 72, 41, undo, "字条上的退一步");
-          } else {
-            keycap(g, kx, ky, d, 24, css.ink, css.paper);
-            spot("note", kx - 8, ky - 8, 40, 40, () => act(d), "键帽");
-          }
-        });
-      }
-      function queue() {
-        const { C, S, scene } = G;
-        const pr = pressed(C, S.pos);
-        scene.queue = C.voices.map((f, i) => {
-          const d = heard(f, S.t, S.hist);
-          return { v: i + 1, d, stop: d >= 0 && !canEnter(C, C.next[d][S.pos[i + 1]], pr, S.pos), wait: d < 0 && S.t < f.delay };
-        });
-        scene.trail = stray(C, S, before()) ? [] : arrows(G.L.id, C, S);
-        saying();
-        G.dirty = 3;
-        G.redo = true;
-      }
-      function act(u) {
-        if (G.page !== "play" || G.won) return;
-        const { C, tune, scene } = G;
-        const was = G.S;
-        const { S, act: moves } = step(C, was, u);
-        const done = won(C, S);
-        G.S = S;
-        G.stack.push({ S, b: { act: moves } });
-        G.stepAt = now();
-        scene.set(S, moves, G.stepAt);
-        audio.step(
-          moves.map((a2, v) => ({ voice: v, mute: a2.bump && !done, d: a2.d, midi: a2.bump && !done ? tune.ghost(v, a2.from, a2.d) : tune.at(v, a2.to) })).filter((a2) => a2.d >= 0)
-        );
-        buzz(moves[0].bump ? "medium" : "light");
-        const [a, b] = [pressed(C, was.pos), pressed(C, S.pos)];
-        if (a !== b) {
-          audio.fx(b & ~a ? "up" : "down", 0.4, { delay: 0.05 });
-          audio.pedal(b, MODES[modeOf(G.L)].tonic - 12);
-        }
-        if (!done && S.t % 4 === 1) {
-          const c = pickChord(modeOf(G.L), G.stack.slice(-3).flatMap((q) => q.b.act.map((m, v) => tune.at(v, m.to))), G.chord);
-          G.chord = c.name;
-          audio.chord(c.pad, c.bass);
-        }
-        if (done) finish();
-        queue();
-      }
-      function undo() {
-        var _a, _b;
-        if (!G.stack.length || G.won) return;
-        const top = G.stack.pop();
-        G.S = (_b = (_a = G.stack[G.stack.length - 1]) == null ? void 0 : _a.S) != null ? _b : initial(G.C);
-        G.scene.back(G.S, top.b.act, now());
-        G.stepAt = -1e9;
-        audio.fx("tick", 0.35, { rate: 0.8 });
-        audio.pedal(pressed(G.C, G.S.pos), MODES[modeOf(G.L)].tonic - 12);
-        queue();
-      }
-      function restart() {
-        if (G.won) return;
-        G.stack = [];
-        G.S = initial(G.C);
-        G.scene.set(G.S);
-        strip.reset();
-        audio.quiet();
-        queue();
-      }
-      function finish() {
-        const { L } = G;
-        const path = [...G.S.hist];
-        const keys = path.map((u) => "URDL"[u]).join("");
-        G.won = true;
-        G.scene.burst = now();
-        buzz("heavy");
-        audio.pedal(0);
-        store.data.solved[L.id] = { n: path.length, p: keys, a: keys, l: null };
-        store.save();
-        const p = pieceOf(L, path);
-        const mine = G.scene;
-        setTimeout(() => {
-          if (G.scene !== mine || G.page !== "play") return;
-          const t = now();
-          audio.perform(p.score);
-          G.sung = now() - t;
-        }, 500);
-        setTimeout(() => G.scene === mine && G.page === "play" && poster(p), 1500);
-      }
-      function poster(p) {
-        const { css } = G.look;
-        const w = Math.min(P.W * 0.74, (P.H - P.under - P.foot - 230) / 1.4);
-        const c = attempt("画海报", () => print(p, Math.round(w * P.dpr), { dpr: w * P.dpr * 1.6 / 900 }));
-        const h = c ? w * c.height / c.width : w * 1.4;
-        const at = LEVELS.indexOf(G.L);
-        go("sheet");
-        paper("page", [0, 0, P.W, P.H], (g) => {
-          clear("page");
-          const mid = P.W / 2;
-          const top = P.under + 12;
-          box(g, 0, 0, P.W, P.H, 0, css.paper);
-          box(g, mid - w / 2 + 5, top + 6, w, h, 0, css.b);
-          if (c) {
-            g.drawImage(c, mid - w / 2, top, w, h);
-            drop(c);
-          } else {
-            box(g, mid - w / 2, top, w, h, 0, css.a);
-            text(g, "海报没画出来", mid, top + h / 2, { ...label, size: 20, color: css.paper });
-          }
-          text(g, "第 ".concat(+two(G.L), " 关　").concat(G.L.name), mid, top + h + 34, { ...label, size: 18, color: css.ink });
-          const y = top + h + 60;
-          const look = { ink: css.ink, sheet: css.paper };
-          if (at + 1 < FIRST) button(g, "page", mid - 80, y, 160, 50, "下一关", () => open(at + 1), { ...look, big: true, size: 17 });
-          else button(g, "page", mid - 80, y, 160, 50, "去做真机体检", check, { ...look, big: true, size: 17 });
-          const half = Math.min(148, (P.W - 44) / 2);
-          button(g, "page", mid - 8 - half, y + 64, half, 46, "存下海报", () => save(p), look);
-          button(g, "page", mid + 8, y + 64, half, 46, "回首页", home, look);
-        });
-      }
-      const save = (p) => {
-        const c = print(p, 1080, { dpr: 1.92 });
-        share(c, () => drop(c));
+        return (_a = attempt("印海报", () => printSheet(art, look2, o))) != null ? _a : (() => {
+          const c = Object.assign(makeCanvas(), { width: art.width, height: art.height });
+          const g = c.getContext("2d");
+          g.fillStyle = look2.css.paper;
+          g.fillRect(0, 0, c.width, c.height);
+          return c;
+        })();
       };
-      const pixel = new Uint8Array(4);
-      const drain = () => press.gl.readPixels(0, 0, 1, 1, press.gl.RGBA, press.gl.UNSIGNED_BYTE, pixel);
-      function cost(dpr, times = 6) {
-        const L = LEVELS[2];
-        const C = pieceOf(L, []).C;
-        return aside(Math.round(P.W * dpr), Math.round(P.H * dpr), () => {
-          const s = stage(L, C, initial(C), { W: P.W, H: P.H, dpr, area: area() });
-          const once = (i) => draw(s, 1e6 + i * 16, dpr, [0, 0, 0, 0, 0, 0], 1 - BAND / P.H);
-          s.scene.update(1e6, 0.016);
-          once(0);
-          drain();
-          const t = now();
-          for (let i = 1; i <= times; i++) once(i);
-          drain();
-          return (now() - t) / times;
-        });
-      }
-      const scales = () => [.../* @__PURE__ */ new Set([Math.min(3, P.ratio), 2.5, 2, 1.5])].filter((d) => d <= P.ratio && d <= 3);
-      function gauge() {
-        var _a;
-        const base = Math.min(2, P.ratio);
-        const ms = attempt("量显卡", () => cost(base), 8);
-        G.gauge = ms;
-        const list = scales();
-        fine((_a = list.find((d) => ms * (d / base) ** 2 <= 11)) != null ? _a : list[list.length - 1]);
-        console.log("量完显卡：一帧 ".concat(ms, " 毫秒，画成 ").concat(P.dpr, " 倍"));
-      }
-      function still(id, path, dpr = 1) {
-        const [w, h] = [360, 640];
-        const [W, H] = [w * dpr, h * dpr];
-        const L = LEVELS.find((l) => l.id === id);
-        const C = pieceOf(L, []).C;
-        let S = initial(C);
-        for (const u of path) ({ S } = step(C, S, u));
-        return aside(W, H, () => {
-          const s = stage(L, C, S, { W: w, H: h, dpr, area: [20, 70, 340, 500], number: [18, 30, 46] });
-          s.scene.update(1e6, 0.016);
-          draw(s, 1e6, dpr, [0, 0, 0, 0, 0, 0], 2);
-          const px = new Uint8Array(W * H * 4);
-          press.gl.readPixels(0, 0, W, H, press.gl.RGBA, press.gl.UNSIGNED_BYTE, px);
-          return { px, W, H };
-        });
-      }
-      function sheet() {
-        const c = print(pieceOf(LEVELS[2], [0, 1, 2, 1, 3, 2]), 360, { dpr: 0.8, bare: true });
-        const [W, H] = [c.width, c.height];
-        const { data } = c.getContext("2d").getImageData(0, 0, W, H);
-        drop(c);
-        return { px: data, W, H };
-      }
-      const K = { G, P, press, audio, cost, scales, still, sheet, drain, open, act, home, tick, wipe, drop };
-      const check = () => {
-        audio.quiet();
-        G.look = LOOKS.canon;
-        go("check");
-        examine(K).catch((e) => G.page === "check" && trouble("体检", e));
-      };
-      K.check = check;
-      const SKEW = [[-0.86, 0.5], [0.86, -0.5], [0.35, 0.94]];
-      let last = now();
-      let [beat, lost] = [0, 0];
-      function watch() {
-        var _a, _b;
-        if (++beat % 60) return;
-        lost = ((_b = (_a = press.gl).isContextLost) == null ? void 0 : _b.call(_a)) === true ? lost + 1 : 0;
-        if (lost === 2) trouble("画面", "显卡把画面收走了，所以是黑的。截完图，把微信从手机后台划掉再打开");
-      }
-      function tick() {
-        const t = now();
-        const dt = Math.min(0.05, (t - last) / 1e3 || 0.016);
-        last = t;
-        empty();
-        watch();
-        audio.idle();
-        if (G.page !== "play") {
-          cover(["page"], true);
-          shown();
-          if (G.boot === void 0) {
-            G.boot = now() - born;
-            attempt("读屏幕", drain);
-            console.log("首页画完了，用了 ".concat(G.boot, " 毫秒，读回来的颜色 ").concat(pixel.slice(0, 3).join(",")));
-          }
-          return;
-        }
-        G.spring.forEach((s, v) => {
-          const off = !G.won && v < G.S.pos.length && G.S.pos[v] !== G.C.mark[v];
-          const to = off ? SKEW[v].map((q) => q * 8) : [0, 0];
-          s.vx += ((to[0] - s.x) * 240 - s.vx * 25) * dt;
-          s.vy += ((to[1] - s.y) * 240 - s.vy * 25) * dt;
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
-          if (Math.abs(s.vx) + Math.abs(s.vy) > 0.05) G.dirty = 2;
-        });
-        if (G.scene.update(t, dt)) G.dirty = 2;
-        const over = ["strip", "head", ...G.tags ? ["tags"] : [], "foot", "note"];
-        if (G.dirty <= 0) {
-          press.reprint();
-          cover(over);
-          return;
-        }
-        G.dirty--;
-        if (G.redo) {
-          const turn = clamp((t - G.stepAt) / 130);
-          G.redo = strip.draw({ C: G.C, beats: G.stack.map((q) => q.b), look: G.look, frac: turn, names: ["你", "它"], pad: 24, tell: [] }) || turn < 1;
-          stripAt([0, P.H - BAND, P.W, LANE]);
-          if (G.redo) G.dirty = Math.max(G.dirty, 1);
-        }
-        draw(G, t, P.dpr, flat(), 1 - BAND / P.H);
-        cover(over);
-      }
-      let broken = 0;
-      function frame() {
-        requestAnimationFrame(frame);
+      for (const k of ["pointerdown", "pointerup"]) hear(k, () => audio.unlock());
+      listen((f) => (...a) => {
         try {
-          const a = now();
-          tick();
-          G.js += now() - a;
-          G.frames++;
-          broken = 0;
-        } catch (e) {
-          if (++broken < 3) trouble("画面", e);
-        }
-      }
-      const guard = (f) => (...a) => {
-        try {
-          return f(...a);
+          f(...a);
         } catch (e) {
           trouble("操作", e);
         }
-      };
-      listenTouch(
-        guard((x, y) => {
-          audio.unlock();
-          if (G.auto) return true;
-          const b = hit(x, y);
-          b == null ? void 0 : b.f();
-          return !!b || G.page !== "play";
-        })
-      );
-      createInput(
-        finger,
-        guard((kind, d) => {
-          if (G.page !== "play" || G.auto) return;
-          audio.unlock();
-          if (kind === "move") act(d);
-          else if (kind === "undo") undo();
-          else if (kind === "tap" && !G.won && !G.S.t && now() - G.since > 600) {
-            G.poked = true;
-            saying();
-          }
-        })
-      );
+      });
       const reopen = attempt("读系统", () => {
         var _a, _b;
         const [, a, b] = (_b = /iOS (\d+)\.?(\d+)?/i.exec(((_a = wx.getDeviceInfo) != null ? _a : wx.getSystemInfoSync)().system)) != null ? _b : [];
         return !!GameGlobal.isIOSHighPerformanceMode && +a + +(b != null ? b : 0) / 10 >= 17.5;
       }, false);
       let away = false;
-      wx.onShow(() => {
-        G.dirty = 3;
-        comeBack();
-        if (away) G.trips++;
-        if (away && reopen) audio.again();
-        else audio.suspend(false);
-        away = false;
-      });
       wx.onHide(() => {
         away = true;
+        letAllGo();
         letGo();
-        audio.suspend(true);
+        fire("hide");
+      });
+      wx.onShow(() => {
+        var _a;
+        comeBack();
+        if (away && reopen) audio.again();
+        fire("show");
+        if (away) tally.trips = ((_a = tally.trips) != null ? _a : 0) + 1;
+        away = false;
+        G.dirty = 3;
       });
       attempt("监听来电", () => wx.onAudioInterruptionEnd(() => audio.suspend(false)));
-      gauge();
-      attempt("读存档", () => store.load());
-      G.review = kept(K);
-      home();
-      requestAnimationFrame(frame);
-      setTimeout(() => {
-        attempt("开声卡", () => audio.open());
-        need(LEVELS[0], pieceOf(LEVELS[0], []).C);
-      }, 60);
-      GameGlobal.probe = { G, P, remarks, act, undo, open, home, check, audio, tick, still, sheet, grid, SHOTS, cost, where, spoken };
+      let again = 0;
+      onResize(() => {
+        if (!remeasure()) return;
+        letAllGo();
+        letGo();
+        fine(P.dpr);
+        stir.flow = true;
+        fire("resize");
+        clearTimeout(again);
+        again = setTimeout(() => G.mode === "suite" && reprint(), 300);
+      });
+      let [beat, lost, mode] = [0, 0, ""];
+      tail.push(() => {
+        var _a, _b, _c;
+        audio.idle();
+        if (G.mode !== mode) {
+          mode = G.mode;
+          attempt("收内存", () => wx.triggerGC());
+        }
+        if (tally.boot === void 0 && beat === 2) {
+          tally.boot = now() - born;
+          const [r, g, b] = (_a = attempt("读屏幕", drain)) != null ? _a : [];
+          console.log("第一屏画完了，用了 ".concat(tally.boot, " 毫秒，读回来的颜色 ").concat(r, ",").concat(g, ",").concat(b));
+        }
+        if (++beat % 60) return;
+        lost = ((_c = (_b = press.gl).isContextLost) == null ? void 0 : _c.call(_b)) === true ? lost + 1 : 0;
+        if (lost === 2) trouble("画面", "显卡把画面收走了，所以是黑的。截完图，把微信从手机后台划掉再打开");
+      });
+      if (trial) {
+        const add = (id, text, f) => {
+          const b = Object.assign(document.createElement("button"), { textContent: text, onclick: f });
+          b.id = id;
+          $("m-reset").up.append(b);
+          return b;
+        };
+        add("m-check", "真机体检", start);
+        const old = add("m-seen", "看上次的体检结果", look);
+        tail.push(() => {
+          if (!$("menu").hidden && old.hidden === done()) old.hidden = !done();
+          seen();
+        });
+      }
+      const where = (t) => {
+        live.flush();
+        if (!$("exam").hidden) return spotted(t);
+        let at = null;
+        const walk = (n) => {
+          if (at || n.seen !== live.all || n.still) return;
+          if ((n.tag === "button" || n.tag === "label" || n.onclick) && [n.textContent.trim(), n.attr["aria-label"], n.id].includes(t)) {
+            const q = n.getBoundingClientRect();
+            at = [q.left + q.width / 2, q.top + q.height / 2];
+          }
+          n.children.forEach(walk);
+        };
+        walk(document.body);
+        return at;
+      };
+      GameGlobal.probe = Object.assign(probe, { G, P, E, deaf, spent, remarks, where, layers, tally, gauge, document, live, $, grid, SHOTS, still, sheet, cost });
       return {};
     })();
   })();
 } catch (e) {
   console.error(e);
-  wx.showModal({ title: "没启动起来，请截图发回来", content: (e + "\n" + String(e && e.stack || "").replace(String(e), "")).slice(0, 700), showCancel: false, success() {
+  wx.showModal({ title: TRIAL ? "没启动起来，请截图发回来" : "没启动起来", content: TRIAL ? (e + "\n" + String(e && e.stack || "").replace(String(e), "")).slice(0, 700) : "把微信更新到最新版，再打开试试", showCancel: false, success() {
   }, fail() {
   } });
 }

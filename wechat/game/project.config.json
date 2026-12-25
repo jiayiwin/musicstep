@@ -1,6 +1,6 @@
 {
-  "description": "《对位》微信小游戏试跑包",
-  "projectname": "duiwei-trial",
+  "description": "《对位》微信小游戏版，108 关",
+  "projectname": "duiwei",
   "compileType": "game",
   "libVersion": "latest",
   "setting": {

@@ -1,14 +1,73 @@
 // 真机体检：官方文档没写明的，全在真手机上量一遍，结果排成一页，截个图发回来就能看懂。
 // 每量一步就存一次：万一把小游戏带崩了，重新打开还能看到断在哪一步。
-import { paper } from './view.js';
-import { text, wide, wrap, box, button, clear, settle } from './ui.js';
-import { ears, awake, now, share, stay, size, disk, risky, rouse, hear, makeCanvas, blank, attempt, blends, remark, remarks, troubles } from './plat.js';
+import { audio, press, layout } from './view.js';
+import { G, go, $ } from './state.js';
+import { document, leaf } from './dom.js';
+import { compose as lay, drop, tally } from './glass.js';
+import { cost, scales, still, sheet, drain, gauge } from './bench.js';
+import { text, wide, wrap, box, button, clear, settle, shown, hit } from './ui.js';
+import { P, ears, awake, now, share, stay, size, disk, risky, rouse, hear, makeCanvas, blank, attempt, blends, remark, remarks, trouble, troubles } from './plat.js';
+import { spent } from './host.js';
+import { deaf } from './hand.js';
+import { DAY } from './dress.js';
+import { LEVELS } from './course.js';
+import { pieceOf } from './piece.js';
+import { act } from './play.js';
+import { menu } from './screens.js';
 import { given, distrust } from './ramp.js';
 import { tank } from './tank.js';
-import { stat, waiting } from './notes.js';
+import { stat, waiting, thin } from './notes.js';
 import { VOICES } from './synth.js';
 import { store } from './store.js';
 import { REFS } from './refs.js';
+
+// ---------- 盖在游戏上面的一整页 ----------
+export const E = { on: false, asking: '', rows: null, review: null }; // 体检开着没有、正在问哪句、做完的那一页怎么再翻出来
+const node = Object.assign(leaf(null), { hidden: true });
+node.id = 'exam';
+node.poke = (x, y) => {
+  const b = hit(x, y);
+  if (!b) return;
+  audio.unlock();
+  b.f();
+};
+document.body.append(node);
+// 画一页。画布一直用同一张，窗口变了才换大小，照着最近那一页重画
+let latest = null;
+function paper(f) {
+  latest = f;
+  const c = (node.pic ??= makeCanvas());
+  const [w, h] = [P.W, P.H].map(v => Math.round(v * P.dpr));
+  if (c.width !== w || c.height !== h) Object.assign(c, { width: w, height: h });
+  const g = c.getContext('2d');
+  g.setTransform(P.dpr, 0, 0, P.dpr, 0, 0);
+  f(g);
+  node.stain();
+  return c;
+}
+hear('resize', () => E.on && latest && paper(latest));
+const open = on => {
+  E.on = on;
+  node.hidden = !on;
+  deaf.now = false;
+};
+export const seen = () => E.on && shown(); // 每一帧盖好以后叫一声：新的一页真的上了屏幕，才开始收点击
+const leaveTo = f => () => {
+  open(false);
+  layout();
+  f();
+};
+const home = leaveTo(() => go.title());
+E.leave = home;
+const third = leaveTo(() => go.open(LEVELS[2], { card: false, first: [] }));
+
+// 做到一半不想测了：这次的不留
+const quit = () => {
+  keep = null;
+  disk.removeItem(LAST);
+  stay(false);
+  home();
+};
 
 const LAST = 'duiwei.exam'; // 最近一次体检存在这里：{ build, rows, at 做到哪一步, out 切到后台去了, bad 当时报过的错 }，做完了 at 是空的
 const read = () => {
@@ -17,9 +76,16 @@ const read = () => {
 };
 let keep = null; // 正在做的那次怎么存。切出去、回来都要记：没做完是自己走开了，还是崩了，要分得清
 let gone = false; // 现在在不在后台
-hear('blur', () => ((gone = true), keep?.()));
-hear('focus', () => ((gone = false), keep?.()));
-attempt('监听内存', () => wx.onMemoryWarning(e => (remark(`内存告急 ${e?.level ?? ''}`), keep?.()))); // 马上就存：接下来可能就被关掉了
+hear('hide', () => ((gone = true), keep?.()));
+hear('show', () => ((gone = false), keep?.()));
+attempt('监听内存', () =>
+  wx.onMemoryWarning(e => {
+    remark(`内存告急 ${e?.level ?? ''}`);
+    keep?.(); // 马上就存：接下来可能就被关掉了
+    if (G.mode !== 'suite') attempt('扔掉用不着的音', thin); // 连播时一整卷的音都还要用
+    attempt('收内存', () => wx.triggerGC()); // 官方说 iPhone 五秒里连着告急两次就会关掉小游戏
+  }),
+);
 // 报过的错和内存告急。平时排在最后一页底下；做到一半被关掉的，下次打开靠它看出为什么
 const why = () => [...troubles, ...remarks.filter(t => t.startsWith('内存告急'))].map(t => t.replace(/\s+/g, ' ').slice(0, 120)).join('；');
 const frames = n => new Promise(ok => (function f() { n-- > 0 ? requestAnimationFrame(f) : ok(); })());
@@ -75,9 +141,8 @@ function picture({ px, W, H }, upside) {
 
 // ---------- 报告那一页。rows 有几条画几条：[名字, 结果, 1 好 / -1 要处理 / 0 只是记下来] ----------
 const CUTS = [400, 160, 130, 110, 95, 85, 75, 66, 58, 50, 44, 38];
-function report(K, rows, wrong) {
-  const { G, P } = K;
-  const { css } = G.look;
+function report(rows, wrong) {
+  const css = DAY;
   const look = { ink: css.ink, sheet: css.paper };
   const from = {}; // 上一页用到多小的字，下一页接着往小找，不用从头试
   let made = null;
@@ -103,10 +168,11 @@ function report(K, rows, wrong) {
   };
   // doing = 正在做什么，做完了就不写；extra 在底下另画一块（提问用）；head = 做完以后标题下面写什么；again = 上次没做完的，请他重做
   return (doing, extra, head = '做完了，把这一页截图发回来', again = false) =>
-    (made = paper('page', [0, 0, P.W, P.H], g => {
+    (made = paper(g => {
       clear('page');
       box(g, 0, 0, P.W, P.H, 0, css.paper);
       text(g, '真机体检', 18, P.top + 12, { size: 20, color: css.ink });
+      if (doing) button(g, 'page', 112, P.top - 4, 74, 32, '不测了', quit, { ...look, size: 13 });
       const say = doing ?? head;
       let fit = 12;
       while (fit > 9 && wide(g, say, fit, false) > P.W - 34) fit -= 0.5; // 这一行不折，窄屏上写小一点
@@ -143,44 +209,58 @@ function report(K, rows, wrong) {
       text(g, again ? '先截下这一页，再点「重做一遍」' : '再点「看第三关」截一张棋盘，一起发回来', P.W / 2, b - 14, { size: 12, bold: false, color: css.ink, align: 'center' });
       const w = (P.W - 52) / 3;
       button(g, 'page', 16, b, w, 46, '发给自己', () => share(made), { ...look, big: true });
-      again ? button(g, 'page', 26 + w, b, w, 46, '重做一遍', K.check, look) : button(g, 'page', 26 + w, b, w, 46, '看第三关', () => K.open(2), look);
-      button(g, 'page', 36 + w * 2, b, w, 46, '回首页', K.home, look);
+      again ? button(g, 'page', 26 + w, b, w, 46, '重做一遍', start, look) : button(g, 'page', 26 + w, b, w, 46, '看第三关', third, look);
+      button(g, 'page', 36 + w * 2, b, w, 46, '回标题', home, look);
     }));
 }
 // 上次体检留下的：做到一半断掉的，或者做完没来得及截图的
-export function kept(K) {
+export { still, sheet, cost };
+function kept() {
   const last = read();
   if (!last) return null;
-  if (!last.at) return report(K, last.rows, []);
-  const show = report(K, last.bad ? [...last.rows, ['当时报过', last.bad, -1]] : last.rows, []);
+  if (!last.at) return report(last.rows, []);
+  const show = report(last.bad ? [...last.rows, ['当时报过', last.bad, -1]] : last.rows, []);
   return () => show(null, null, `上次到「${last.at}」${last.out ? '切出去了' : '就断了'}，没做完`, true);
 }
 
 const BACK = '退出去再回来';
-export async function examine(K) {
-  const { G, P, press } = K;
+// 从菜单里进来：有做过的就先翻出来看，没有就开始做
+export function start() {
+  menu(false);
+  open(true);
+  examine().catch(e => E.on && trouble('体检', e)); // 半路走开的不算出错
+}
+export function look() {
+  menu(false);
+  open(true);
+  (E.review ?? kept() ?? start)();
+}
+export const done = () => !!E.review || !!read();
+async function examine() {
   const { gl } = press;
   const rows = [];
   const wrong = []; // 和电脑对不上的画面，附在报告底下
-  const page = report(K, rows, wrong);
+  const page = report(rows, wrong);
   const cut = read(); // 上次没做完的，下面马上就要盖掉它，先记住断在哪
   let at = ''; // 做到哪一步
   const left = []; // 机器自己量的时候切出去过，那几步的数不算
   gone = false; // 刚点了按钮，人肯定在。有的手机可能只报切出去、不报回来
   const save = () => {
-    if (gone && at && !G.asking && !left.includes(at)) left.push(at);
+    if (!E.on) return; // 已经走开了
+    if (gone && at && !E.asking && !left.includes(at)) left.push(at);
     disk.setItem(LAST, JSON.stringify({ build: BUILD, rows, at, out: gone, bad: why() }));
   };
   keep = () => at && save();
   const show = (doing, extra) => {
-    if (G.page !== 'check') return;
+    if (!E.on) return;
     save();
     page(doing, extra);
   };
   const put = (n, v, ok = 0) => (rows.push([n, v, ok]), save()); // 量出一条存一条
   const step = async (name, f) => {
-    if (G.page !== 'check') throw Error('中途离开了');
+    if (!E.on) throw Error('中途离开了');
     at = name;
+    E.asking = '';
     show(`正在测：${name}……`);
     await frames(2);
     try {
@@ -192,7 +272,7 @@ export async function examine(K) {
   const ask = (name, q, answers) =>
     new Promise(ok => {
       at = name;
-      G.asking = q;
+      E.asking = q;
       show('还有几个问题要你回答', g => {
         const y = P.H - P.foot - 196;
         box(g, 12, y, P.W - 24, 184, 4, css.ink);
@@ -202,7 +282,7 @@ export async function examine(K) {
         answers.forEach((a, i) => button(g, 'page', 32 + i * (w + 10), y + 114, w, 50, a, () => ok(a), { ink: css.paper, sheet: css.ink, big: true, size: 16 }));
       });
     });
-  const { css } = G.look;
+  const css = DAY;
   stay(true);
 
   await step('手机', async () => {
@@ -224,8 +304,8 @@ export async function examine(K) {
     if (cut?.at) put('上次体检', `到「${cut.at}」${cut.out ? '时切到后台，没再回来' : '就断了'}${cut.bad ? `；当时报过：${cut.bad}` : ''}`, cut.out && cut.at !== BACK && !cut.bad ? 0 : -1);
     const s = size();
     const moved = s.windowWidth !== P.W || s.windowHeight !== P.H; // 刚启动时读到的不一定准
-    put('屏幕', `${P.W}×${P.H}，${round(P.ratio, 2)} 倍${moved ? `，现在变成 ${s.windowWidth}×${s.windowHeight}` : ''}；试跑包 ${BUILD}；胶囊 ${Math.round(P.top)}～${Math.round(P.under - 8)}，底边留 ${Math.round(P.foot)}；画成 ${round(P.dpr, 2)} 倍`, moved ? -1 : 0);
-    put('启动', `从第一行代码到首页画出来 ${G.boot} 毫秒，开场量显卡一帧 ${round(G.gauge)} 毫秒`, G.boot < 2500 ? 1 : -1);
+    put('屏幕', `${P.W}×${P.H}，${round(P.ratio, 2)} 倍${moved ? `，现在变成 ${s.windowWidth}×${s.windowHeight}` : ''}；编号 ${BUILD}；胶囊 ${Math.round(P.top)}～${Math.round(P.under - 8)}，底边留 ${Math.round(P.foot)}；画成 ${round(P.dpr, 2)} 倍`, moved ? -1 : 0);
+    put('启动', `从第一行代码到标题画出来 ${tally.boot} 毫秒，开场量显卡一帧 ${round(gauge.ms)} 毫秒`, tally.boot < 2500 ? 1 : -1);
     const t = now();
     for (let i = 0; i < 3; i++) VOICES.celesta(48000, 72 + i);
     const ms = (now() - t) / 3;
@@ -234,7 +314,9 @@ export async function examine(K) {
     disk.setItem('probe', 'ok');
     const back = disk.getItem('probe') === 'ok';
     disk.removeItem('probe');
-    put('头三关', `过了 ${Object.keys(store.data.solved).length} 关，存档${back ? '读得回来' : '读不回来'}${G.sung === undefined ? '' : `，排一首曲子 ${G.sung} 毫秒`}`, back ? 1 : -1);
+    const t1 = now();
+    for (let i = 0; i < 4; i++) pieceOf(LEVELS[2], [0, 1, 2, 1, 3, 2]);
+    put('存档', `一共 ${LEVELS.length} 关，过了 ${Object.keys(store.data.solved).length} 关，存档${back ? '读得回来' : '读不回来'}，排一首曲子 ${round((now() - t1) / 4)} 毫秒`, back ? 1 : -1);
   });
 
   await step('二维画布', () => {
@@ -252,7 +334,7 @@ export async function examine(K) {
         q.fillStyle = 'rgb(255,0,0)';
         q.fillRect(b.width - 2, n - 2, 2, 2);
         const ok = q.getImageData(b.width - 1, n - 1, 1, 1).data[0] > 200;
-        K.drop(b);
+        drop(b);
         return ok;
       }, false),
     );
@@ -279,7 +361,7 @@ export async function examine(K) {
       const t = now();
       let shot = null;
       try {
-        shot = id === 'sheet' ? K.sheet() : K.still(id, SHOTS[id]);
+        shot = id === 'sheet' ? sheet() : still(id, SHOTS[id]);
       } catch (e) {
         out.push(`${NAME[id]} 没画成，${words(e)}`); // 一幅画不出来，别的照样比
         ok = -1;
@@ -300,47 +382,65 @@ export async function examine(K) {
 
   await step('快慢', async () => {
     const ms = [];
-    for (const d of K.scales()) {
-      ms.push([d, K.cost(d, 5)]);
+    for (const d of scales()) {
+      ms.push([d, cost(d, 5)]);
       await frames(1);
     }
     put('画一帧', ms.map(([d, t]) => `${round(d, 2)} 倍 ${round(t)} 毫秒`).join('，'), ms.find(([d]) => d === P.dpr)?.[1] < 16 ? 1 : -1);
     // 界面重画、重传各要多久
     const t0 = now();
-    for (let i = 0; i < 3; i++) (page('正在测：快慢……'), K.tick(), K.drain());
+    for (let i = 0; i < 3; i++) (page('正在测：快慢……'), lay(press, false), drain());
     put('整屏界面', `重画加重传 ${round((now() - t0) / 3)} 毫秒`);
-    // 真的玩起来：第三关自己走三秒。这几秒碰屏幕不算
+    // 真的玩起来：第三关自己走三秒，再翻两秒海报墙。这几秒碰屏幕不算，也不动玩家的存档
+    const book = JSON.stringify(store.data);
     const keys = [0, 1, 2, 3, 3, 0, 2, 0, 2, 0];
-    const gaps = [];
-    G.auto = true;
-    try {
-      K.open(2);
-      await sleep(200);
-      Object.assign(G, { js: 0, frames: 0 });
-      let i = 0;
+    const watch = async (ms, each) => {
+      const gaps = [];
+      Object.assign(spent, { js: 0, frames: 0 });
       const from = now();
       let was = from;
-      let next = from;
-      while (now() - from < 3200) {
-        if (now() >= next) {
-          K.act(keys[i++ % keys.length]);
-          next += 330;
-          if (G.won) K.open(2);
-        }
+      while (now() - from < ms) {
+        each(now() - from);
         await frames(1);
         gaps.push(now() - was);
         was = now();
       }
+      const slow = gaps.filter(d => d > 25).length;
+      const fps = 1000 / mean([...gaps].sort((a, b) => a - b).slice(0, -1)); // 去掉最慢的那一帧，偶然卡一下不算
+      return [`平均每秒 ${Math.round(fps)} 帧，${gaps.length} 帧里慢的有 ${slow} 帧，最慢 ${Math.max(...gaps)} 毫秒，脚本每帧 ${round(spent.js / spent.frames)} 毫秒`, fps > 50 && slow < gaps.length * 0.12 ? 1 : -1];
+    };
+    const settled = async mode => {
+      const stop = now() + 4000;
+      while ((G.mode !== mode || G.busy) && now() < stop) await frames(1);
+    };
+    try {
+      node.hidden = true;
+      deaf.now = true;
+      go.open(LEVELS[2], { card: false, first: [] });
+      await frames(3);
+      await settled('play');
+      let i = 0;
+      let next = 0;
+      const ran = await watch(3200, t => {
+        if (t < next) return;
+        act(keys[i++ % keys.length]);
+        next += 330;
+      });
+      audio.quiet();
+      go.wall();
+      await frames(3);
+      await settled('wall');
+      await sleep(900); // 让它把看得见的先印完
+      const flip = await watch(2200, t => ($('wall').scrollTop = 1400 * Math.sin((t / 2200) * Math.PI)));
+      put('连着走三秒', ...ran);
+      put('翻海报墙', ...flip);
     } finally {
-      G.page = 'check';
-      K.wipe(); // 第三关底下那排按钮不能留着
-      G.auto = false;
-      K.audio.quiet();
+      store.data = JSON.parse(book);
+      store.save(true);
+      audio.quiet();
+      node.hidden = false;
+      deaf.now = false;
     }
-    const slow = gaps.filter(d => d > 25).length;
-    const top = Math.max(...gaps);
-    const fps = 1000 / mean([...gaps].sort((a, b) => a - b).slice(0, -1)); // 去掉最慢的那一帧，偶然卡一下不算
-    put('连着走三秒', `平均每秒 ${Math.round(fps)} 帧，${gaps.length} 帧里慢的有 ${slow} 帧，最慢 ${top} 毫秒，脚本每帧 ${round(G.js / G.frames)} 毫秒`, fps > 50 && slow < gaps.length * 0.12 ? 1 : -1);
   });
 
   // 声音分三步，一步一存：探头、混响要是把手机带崩了，前面量好的还在，也看得出断在哪
@@ -379,15 +479,15 @@ export async function examine(K) {
       put('混响', r.text, r.ok);
     });
   }
-  if (G.page !== 'check') return;
+  if (!E.on) return;
   if (left.length) put('中途切出去过', `正在量${left.map(t => `「${t}」`).join('')}，这几步的数不算，要再做一遍`, -1);
 
   // ---------- 要人来答的 ----------
   const tune = () => {
     if (ears()) rouse(ears());
-    K.audio.step([{ voice: 0, midi: 60 }]);
-    setTimeout(() => K.audio.step([{ voice: 0, midi: 64 }]), 350);
-    setTimeout(() => K.audio.step([{ voice: 0, midi: 67 }, { voice: 1, midi: 48 }]), 700);
+    audio.step([{ voice: 0, midi: 60 }]);
+    setTimeout(() => audio.step([{ voice: 0, midi: 64 }]), 350);
+    setTimeout(() => audio.step([{ voice: 0, midi: 67 }, { voice: 1, midi: 48 }]), 700);
   };
   const heard = async (name, q) => {
     for (;;) {
@@ -413,14 +513,14 @@ export async function examine(K) {
         put('按下到出声', n ? a : `${a}（没点过「点我」）`, a !== '马上就响' ? -1 : n ? 1 : 0);
         break;
       }
-      K.audio.step([{ voice: 0, midi: [60, 64, 67, 64][n++ % 4] }]);
+      audio.step([{ voice: 0, midi: [60, 64, 67, 64][n++ % 4] }]);
     }
   }
   // 退到桌面再回来：声音和画面最容易在这里断
-  const trips = G.trips;
+  const trips = tally.trips ?? 0;
   if ((await ask(BACK, '回到手机桌面，数三下，再打开微信，回到这个小游戏（没看见就在微信首页往下拉）。回来了就点「回来了」。', ['回来了', '不试了'])) === '回来了') {
     const c = ears();
-    const out = G.trips - trips;
+    const out = (tally.trips ?? 0) - trips;
     const t = c?.currentTime;
     await sleep(500);
     const ran = c ? c.currentTime - t : 0;
@@ -453,12 +553,12 @@ export async function examine(K) {
   stay(false);
   console.log('体检 ' + JSON.stringify(rows));
   at = '';
-  G.asking = null;
-  G.report = rows;
-  G.review = () => (left.length ? page(null, null, '量到一半切出去过，请再做一遍', true) : page()); // 回了首页还能再翻出来
-  if (G.page !== 'check') return;
+  E.asking = '';
+  E.rows = rows;
+  E.review = () => (left.length ? page(null, null, '量到一半切出去过，请再做一遍', true) : page()); // 回了标题还能再翻出来
+  if (!E.on) return;
   save();
-  G.review();
+  E.review();
 }
 
 // 写几个字、画一个圆，读回像素看：粗体有没有变粗、居中偏多少、小数字号认不认、圆边平不平滑、整圆画没画全

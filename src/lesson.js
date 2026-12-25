@@ -1,6 +1,6 @@
 // 练习怎么开、怎么说、怎么过。棋盘、走步、声音都和正式关卡共用，不同的是底下那条纸：不放谱带，专门说话。
 import { LESSONS } from './lessons.js';
-import { lesson } from './guide.js';
+import { lesson, AGAIN } from './guide.js';
 import { WAY } from './say.js';
 import { G, go, $, touch, hand, motion } from './state.js';
 import { store } from './store.js';
@@ -36,7 +36,13 @@ export function onward() {
 function speak(text, next) {
   $('x-text').textContent = hand(text);
   $('x-next').hidden = true;
-  if (typeof next === 'number') {
+  if (next === AGAIN) {
+    const k = document.createElement('kbd');
+    k.className = 'keycap word';
+    k.textContent = touch() ? '从头来' : 'R';
+    k.onclick = () => go.again();
+    $('x-do').replaceChildren(...(touch() ? [k] : ['按', k, '从头来']));
+  } else if (typeof next === 'number') {
     const k = cap(next);
     k.onclick = () => go.press(next); // 键帽点一下，等于按了
     $('x-do').replaceChildren(touch() ? `往${WAY[next]}滑` : '按方向键', k);

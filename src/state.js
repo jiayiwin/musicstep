@@ -1,6 +1,7 @@
 // 全局状态和几件小工具。各画面之间的跳转都走 go，模块之间就不用互相引用。
 import { LOOKS } from './looks.js';
 import { store } from './store.js';
+import { want, finger, calm, feel } from './host.js';
 
 export const G = {
   mode: '', // 现在是哪个画面：title card play win wall suite
@@ -48,21 +49,22 @@ export const G = {
   art: null,
   label: '',
   tell: [], // 谱带后面那两句说明，只在头三关
+  plan: null, // 看过的整段演示，从开局算起的每一步
   title: null,
   paintCard: null,
   mute: false,
-  lively: new URLSearchParams(location.search).has('full'), // 网址后面带 ?full：这一次动画全放
-  touch: matchMedia('(hover:none)').matches, // 用的是手指还是键盘。先猜一个，等人动了手就知道
+  lively: want('full') !== null, // 网址后面带 ?full：这一次动画全放
+  touch: finger, // 用的是手指还是键盘。先猜一个，等人动了手就知道
 };
 export const go = {};
 export const $ = id => document.getElementById(id);
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const opts = () => store.data.opts;
-const still = matchMedia('(prefers-reduced-motion:reduce)');
 // 系统说要少动（也可能只是连着远程桌面）就少动；玩家自己在设置里选过，听玩家的
-export const motion = () => G.lively || opts().move === 'full' || (opts().move === 'auto' && !still.matches);
-export const hushed = () => still.matches && !motion() && opts().move === 'auto'; // 是系统让少动的，不是玩家选的
+export const motion = () => G.lively || opts().move === 'full' || (opts().move === 'auto' && !calm());
+export const hushed = () => calm() && !motion() && opts().move === 'auto'; // 是系统让少动的，不是玩家选的
+export const thump = kind => opts().buzz && feel(kind); // 每走一步，手机轻轻振一下
 export const touch = () => G.touch; // 手机、平板：说「滑」，不说「按」
 // 同一句话，用键盘的人读到「按」，用手指的人读到「滑」
 export const hand = text => (G.touch ? text.replaceAll('按', '滑') : text);
@@ -84,6 +86,7 @@ let timer = 0;
 export function toast(text, ms = 1800) {
   const e = $('toast');
   e.textContent = text;
+  e.classList.toggle('low', G.mode === 'wall'); // 海报墙顶上一排是卷名，别盖住
   e.hidden = false;
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -100,40 +103,3 @@ export function button(text, f, big) {
   };
   return b;
 }
-
-// ---------- 存文件 ----------
-// 放在 claude.ai 里时，页面自己的下载会被拦下，要走它给的接口；那边只收图片，不收音频
-const HOST = globalThis.claude;
-export const hosted = typeof HOST?.use === 'function';
-let vault = null;
-export async function openVault(ready) {
-  try {
-    vault = await HOST.use('downloads');
-  } catch {}
-  if (vault) ready();
-}
-export async function download(blob, name) {
-  if (!blob) {
-    toast('图太大，这个浏览器存不下来', 3000);
-    return;
-  }
-  if (vault) {
-    try {
-      await vault.save({ filename: name, data: blob });
-    } catch (e) {
-      if (e?.code === 'rate_limited') toast('等几秒再存。', 3000);
-      else if (e?.code !== 'declined') toast('这里存不了。换电脑上的浏览器打开这个页面再试。', 4000);
-    }
-    return;
-  }
-  const a = document.createElement('a');
-  const u = URL.createObjectURL(blob);
-  a.href = u;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 4000);
-  if (self !== top) toast('没存下来的话，单独打开这个页面再存一次。', 4000); // 嵌在别的网页里，外层可能不许下载
-}
-export const savePicture = (canvas, name) => canvas.toBlob(b => download(b, name));

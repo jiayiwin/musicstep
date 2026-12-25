@@ -6,10 +6,10 @@ import { solve } from './solve.js';
 // 回声下一拍会站到哪格；没路就还在原地
 function ahead(C, S) {
   const at = S.pos[1];
-  const d = heard(C.voices[0], S.t, S.hist);
+  const d = heard(C.voices[0], S.t, S.ear);
   if (d < 0) return at;
   const to = C.next[d][at];
-  return open(C, to, pressed(C, S.pos), S.pos) ? to : at;
+  return open(C, to, S) ? to : at;
 }
 
 // ---------- 头三关 ----------
@@ -22,7 +22,7 @@ function walk(C, S, from, there, on = []) {
   for (const i of came.keys())
     C.next.forEach((f, d) => {
       const to = f[i];
-      if (to >= 0 && !came.has(to) && open(C, to, press, on)) came.set(to, [i, d]);
+      if (to >= 0 && !came.has(to) && open(C, to, { t: S.t, pos: on }, press)) came.set(to, [i, d]);
     });
   const way = [];
   for (let q = came.get([...came.keys()].find(there)); q; q = came.get(q[0])) way.unshift(q);
@@ -123,6 +123,7 @@ function lines(L, C) {
   known.set(L, m);
   return m;
 }
+export const AGAIN = 'again'; // 教歪了，再往下走也救不回来：指的不是方向，是「从头来」
 // 返回 [说的话, 接着该按哪个方向]。该按哪个由求解器现算：几个键一样近，先挑接得回教的那条路的，再挑走得动的
 export function lesson(L, C, S, bump) {
   const m = lines(L, C);
@@ -130,6 +131,7 @@ export function lesson(L, C, S, bump) {
   if (Array.isArray(line)) return line;
   const left = q => (won(C, q) ? 0 : solve(C, q).len);
   const now = left(S);
+  if (now < 0) return [L.stuck, AGAIN];
   const good = [0, 1, 2, 3].map(u => ({ u, ...step(C, S, u) })).filter(r => left(r.S) === now - 1);
   const best =
     good.find(r => Array.isArray(m.get(spot(C, r.S, r.act[0].bump)))) ?? good.find(r => !r.act[0].bump) ?? good[0];

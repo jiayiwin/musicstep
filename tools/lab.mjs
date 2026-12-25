@@ -1,5 +1,5 @@
 // 出题实验室：一关的全部体检项目。check.mjs 把结果说成话，出题脚本直接拿来当筛子。
-import { compile, initial, step, won, key, pressed, open, readIndex } from '../src/core.js';
+import { compile, initial, step, won, key } from '../src/core.js';
 import { solve } from '../src/solve.js';
 import { analyse, necessity } from './metrics.mjs';
 import { tuning, compose } from '../src/music.js';
@@ -62,32 +62,17 @@ export function graph(L, cap = 250000) {
 // 影子测试：把「读按键」换成常见的「照抄你实际走过的路」（你撞墙的那拍它歇着）。能过且步数差不多 = 没用到本作独有的规则
 export function shadow(L, maxDepth = 40, cap = 200000) {
   const C = compile(L);
-  const span = Math.max(...C.voices.map(f => (f.kind === 'crab' ? 2 * f.delay : f.delay)));
-  const phase = t =>
-    C.voices.map(f => (f.kind === 'crab' ? (t < f.delay ? t : f.delay + (t % f.delay)) : Math.min(t, f.delay))).join();
-  const id = S => `${phase(S.t)}|${S.pos}|${S.hist.slice(-span).join('')}`;
   let layer = [initial(C)];
-  const seen = new Set([id(layer[0])]);
+  const seen = new Set([key(C, layer[0])]);
   for (let d = 1; d <= maxDepth && layer.length && seen.size < cap; d++) {
     const next = [];
     for (const S of layer)
       for (let u = 0; u < 4; u++) {
-        const press = pressed(C, S.pos);
-        let rec = 4;
-        const pos = S.pos.map((from, v) => {
-          const f = v ? C.voices[v - 1] : null;
-          const r = v ? readIndex(f, S.t) : 0;
-          const heard = v ? (r < 0 ? 4 : (S.hist[r] ?? 4)) : u;
-          if (heard === 4) return from;
-          const to = C.next[v ? f.map[heard] : u][from];
-          if (!open(C, to, press, S.pos)) return from;
-          if (!v) rec = u;
-          return to;
-        });
-        const T = { t: S.t + 1, pos, hist: [...S.hist, rec] };
-        const k = id(T);
+        const { S: T, act } = step(C, S, u);
+        if (act[0].bump) T.ear = [...S.ear, -1];
+        const k = key(C, T);
         if (seen.has(k)) continue;
-        if (pos.every((p, i) => p === C.mark[i])) return d;
+        if (won(C, T)) return d;
         seen.add(k);
         next.push(T);
       }
@@ -99,9 +84,9 @@ export function shadow(L, maxDepth = 40, cap = 200000) {
 // 换读法：玩家带着旧想法进来，照旧想出来的最短解能不能直接混过去
 export function oldReading(L, par) {
   const f = L.echo[0];
-  if (L.echo.length > 1 || f.kind === 'tape' || (f.kind === 'canon' && !f.mirror)) return null;
+  if (L.echo.length > 1 || f.kind === 'tape' || (f.kind === 'canon' && !f.mirror && !f.stride)) return null;
   const canon = mirror => ({ kind: 'canon', delay: f.delay, ...(mirror && { mirror }) });
-  const tries = [canon(), ...(f.kind === 'crab' ? [canon('both'), canon('v')] : [])];
+  const tries = [canon(), ...(f.kind === 'crab' ? [canon('both'), canon('v')] : f.mirror === 'both' ? [canon('v')] : [])];
   return tries.map(e => ({
     as: e.mirror === 'v' ? '倒影' : e.mirror ? '全反' : '卡农',
     len: best({ ...L, echo: [e] }).len,
@@ -214,7 +199,7 @@ export function report(L, { deep = true } = {}) {
   const extra = [];
   L.grid.forEach((row, y) =>
     [...row].forEach((c, x) => {
-      if (c === ' ' || !free(x, y)) return;
+      if (c === ' ' || c === '@' || !free(x, y)) return; // 记号格成对，拆一个就不成了
       const s = best({ ...L, grid: L.grid.map((q, i) => (i === y ? q.slice(0, x) + ' ' + q.slice(x + 1) : q)) });
       if (s.len === r.len && s.ways <= r.ways) extra.push([x, y]);
     }),

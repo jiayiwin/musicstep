@@ -1,17 +1,19 @@
-// 终曲之后：把解过的关连成一首，一边演奏一边把海报一张张印出来。
+// 终曲之后：把一卷里解过的关连成一首，一边演奏一边把海报一张张印出来。
 import { timeline, length, partsOf } from './audio.js';
 import { LOOKS } from './looks.js';
-import { G, go, $, clamp, sleep, motion, savePicture, say } from './state.js';
+import { G, go, $, clamp, sleep, motion, say, toast } from './state.js';
+import { roll, rim } from './host.js';
+import { FINE, savePicture } from './files.js';
 import { store } from './store.js';
-import { LEVELS } from './course.js';
+import { CHAPTERS, VOLUMES, inVolume, codaOf, nextAfter } from './course.js';
 import { audio, strip, newSheet, show, paintBack, dress, hooks } from './view.js';
 import { pieceOf, thumb, copyOf } from './piece.js';
 import { record } from './finish.js';
 
 let U = null;
 export const current = () => U;
-export async function suite() {
-  const items = LEVELS.filter(l => store.path(l.id)).map(l => pieceOf(l));
+export async function suite(vol = 0) {
+  const items = inVolume(vol).filter(l => store.path(l.id)).map(l => pieceOf(l));
   if (!items.length) {
     go.title();
     return;
@@ -23,6 +25,7 @@ export async function suite() {
   audio.quiet();
   for (const q of items) audio.prepare(partsOf(q.score));
   const me = (U = {
+    vol,
     items,
     k: -1,
     sent: 0,
@@ -71,7 +74,7 @@ function hang() {
   const foot = $('s-coda').hidden ? G.band : $('s-coda').offsetHeight; // 谢幕那一栏可能比谱带高
   $('s-hang').style.bottom = foot + 'px';
   const W = G.W - 48;
-  const H = G.H - foot - 48;
+  const H = G.H - foot - Math.max(0, rim.under - 16) - 48;
   let best = { w: 0 };
   for (let c = 1; c <= n; c++) {
     const g = 10;
@@ -87,7 +90,7 @@ function hang() {
   const h = best.w * 1.4;
   const all = rows * h + (rows - 1) * best.g; // 整片海报多高。最上、最下一排从边往里放，中间的上下都放
   const room = rows > 1 ? (H + 48 + all) / 2 : H + 48;
-  st.setProperty('--z', Math.min(clamp(250 / best.w, 1.35, 2.6), (room - 8) / h));
+  st.setProperty('--z', Math.min(clamp(250 / best.w, 1.35, 4.4), (room - 8) / h));
   U.cells.forEach((e, i) => {
     e.style.transformOrigin = `${best.c > 1 ? ((i % best.c) / (best.c - 1)) * 100 : 50}% ${rows > 1 ? (Math.floor(i / best.c) / (rows - 1)) * 100 : 50}%`;
   });
@@ -150,15 +153,8 @@ function stamp(i, full, quick = false) {
   // 先印你的那块版，回声进来时再印第二块
   const q = U.items[i];
   const c = full ? copyOf(thumb(q.l)) : thumb(q.l, 420, { reveal: [1, 0, q.look.night ? 1 : 0] });
-  U.cells[i].append(c);
-  if (quick) return;
-  audio.fx('roller', 0.16);
-  if (motion())
-    c.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], {
-      duration: 360,
-      easing: 'ease-in-out',
-      fill: 'both',
-    });
+  roll(U.cells[i], c, !quick && motion() ? 360 : 0);
+  if (!quick) audio.fx('roller', 0.16);
 }
 // 显卡重置过，已经贴出来的重印一遍
 export const reprint = () =>
@@ -171,11 +167,29 @@ export const reprint = () =>
 export function rush() {
   if (!U?.clock || U.done || G.mode !== 'suite') return;
   audio.stop();
-  for (let i = Math.max(0, U.k); i < U.items.length; i++) {
-    if (i > U.k || !U.second) stamp(i, true, true);
-    U.cells[i].className = 'done';
-  }
+  const me = U;
+  const todo = U.items.map((_, i) => i).filter(i => i > U.k || (i === U.k && !U.second));
+  for (const e of U.cells) e.className = 'done';
+  U.k = U.items.length;
   finish();
+  // 剩下的可能有几十张，一小批一小批地印，不卡住画面
+  const work = () => {
+    const t0 = performance.now();
+    while (todo.length && performance.now() - t0 < 12) stamp(todo.shift(), true, true);
+    if (todo.length && U === me && G.mode === 'suite') setTimeout(work, 8);
+  };
+  work();
+}
+// 点一下画面：先问一句，再点才算，免得听着听着碰没了。手快的双击不算第二下
+let asked = -1e9;
+export function nudge() {
+  if (!U?.clock || U.done) return;
+  const t = performance.now() - asked;
+  if (t > 350 && t < 4000) return rush();
+  if (t >= 4000) {
+    asked = performance.now();
+    toast('再点一下，剩下的直接印完');
+  }
 }
 function finish() {
   U.done = true;
@@ -188,21 +202,26 @@ function finish() {
   $('s-text').textContent =
     `${U.items.length}\u00a0首连起来 ${sec > 59 ? Math.floor(sec / 60) + '\u00a0分\u00a0' : ''}${sec % 60}\u00a0秒，一共走了 ${n}\u00a0步。`;
   say($('s-text').textContent);
+  const nx = U.back ? null : nextAfter(codaOf(U.vol)); // 听完了接着玩，不用先绕回标题
+  $('s-next').hidden = !nx;
+  $('s-next').textContent = nx ? `接着玩「${CHAPTERS[nx.ch].name}」` : '';
+  $('s-title').classList.toggle('big', !nx);
   $('band').hidden = true;
   $('s-coda').hidden = false;
   hang();
   const me = U;
-  setTimeout(() => U === me && G.mode === 'suite' && $('s-title').focus(), 400); // 连按的第二下回车不能按到它
+  setTimeout(() => U === me && G.mode === 'suite' && $(nx ? 's-next' : 's-title').focus(), 400); // 连按的第二下回车不能按到它
 }
 export const home = () => (U.back ? go.wall() : go.title());
+export const onto = () => go.open(nextAfter(codaOf(U.vol)));
 export function wallPicture() {
   // 整面墙存成一张图
   const n = U.items.length;
   const c = Math.ceil(Math.sqrt(n * 1.9));
   const r = Math.ceil(n / c);
-  const w = 420;
-  const h = 588;
-  const g = 34;
+  const w = Math.min(FINE.wall, Math.floor(FINE.side / (c * 1.08 + 0.08)));
+  const h = w * 1.4;
+  const g = Math.round(w * 0.08);
   const o = document.createElement('canvas');
   o.width = c * w + (c + 1) * g;
   o.height = r * h + (r + 1) * g;
@@ -210,11 +229,11 @@ export function wallPicture() {
   x.fillStyle = LOOKS.canon.css.ink;
   x.fillRect(0, 0, o.width, o.height);
   U.items.forEach((q, i) => x.drawImage(thumb(q.l), g + (i % c) * (w + g), g + Math.floor(i / c) * (h + g), w, h));
-  savePicture(o, '对位-整面墙.png');
+  savePicture(o, `对位-${VOLUMES[U.vol].name}.png`);
 }
 export const wallWave = b =>
   record(
     b,
     U.items.map(q => q.score),
-    '对位-整首.wav',
+    `对位-${VOLUMES[U.vol].name}.wav`,
   );

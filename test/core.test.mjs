@@ -28,6 +28,11 @@ const kinds = [
     { kind: 'tape', keys: Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => Math.floor(rnd() * 4)) },
     { kind: 'canon', delay: 1 },
   ],
+  () => [{ kind: 'canon', delay: 1 + Math.floor(rnd() * 2), mirror: 'turn' }],
+  () => [{ kind: 'slow', delay: 1 + Math.floor(rnd() * 3), mirror: pick(['none', 'both']) }],
+  () => [{ kind: 'canon', delay: 1 + Math.floor(rnd() * 2), stride: 2 }],
+  () => [{ kind: 'loop', delay: 2 + Math.floor(rnd() * 2) }],
+  () => [{ kind: 'loop', delay: 3 }, { kind: 'slow', delay: 1, mirror: 'v' }],
 ];
 const N = Number(process.argv[3] ?? 4000);
 const D = 7;
@@ -38,15 +43,25 @@ let short = 0;
 for (let i = 0; i < N; i++) {
   const w = 2 + Math.floor(rnd() * 3);
   const h = 2 + Math.floor(rnd() * 3);
-  const chars = pick(['....', '....aA', '....aA1', '...a1', '..abAB']);
+  const chars = pick(['....', '....aA', '....aA1', '...a1', '..abAB', '...oe', '...pqr', '..._', '..aA_', '...~', '..~~aA', '..^>v<', '...x', '..xaA', '..oaA~']);
   const grid = Array.from({ length: h }, () =>
     Array.from({ length: w }, () => (rnd() < 0.2 ? ' ' : pick(chars))).join(''),
   );
   const echo = kinds[i % kinds.length]();
+  if (i % 5 === 0) {
+    // 记号格得成对，单独撒
+    for (let k = 0; k < 2; ) {
+      const y = Math.floor(rnd() * h);
+      const x = Math.floor(rnd() * w);
+      if (grid[y][x] === '@') continue;
+      grid[y] = grid[y].slice(0, x) + '@' + grid[y].slice(x + 1);
+      k++;
+    }
+  }
   const cells = [];
   grid.forEach((r, y) =>
     [...r].forEach((c, x) => {
-      if (c !== ' ' && !/[A-D1-4]/.test(c)) cells.push([x, y]);
+      if (c !== ' ' && !/[A-D1-4oepqr@]/.test(c)) cells.push([x, y]);
     }),
   );
   if (cells.length < 3) continue;
@@ -54,6 +69,7 @@ for (let i = 0; i < N; i++) {
   const C = compile({
     grid,
     echo,
+    stride: i % 11 === 0 ? 2 : 1,
     start: Array.from({ length: V }, () => pick(cells)),
     mark: Array.from({ length: V }, () => pick(cells)),
   });

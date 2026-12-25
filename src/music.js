@@ -54,7 +54,34 @@ export const MODES = {
     sus: [0, 11],
   },
 };
-// 六个和弦，四个调式共用，全部相对宫音。b 低音；p 铺底，只用五声里的音，所以永远不会和旋律撞小二度；
+// 后面两卷：还是这几种调式，再加一个角调；宫音都一样，换的是主音和快慢
+const like = (mode, bpm) => ({ ...MODES[mode], bpm });
+const JUE = {
+  name: '角',
+  tonic: 64,
+  semis: [0, 3, 5, 8, 10],
+  bpm: 108,
+  gong: 8,
+  home: 'Em',
+  land: [0, 1, 3],
+  pre: { Am: 2, F: 1.8, G: 1.6, Dm: 1.2, C: 0.6, Em: -3 },
+  end: [4, 7],
+  sus: [9, 7],
+};
+Object.assign(MODES, {
+  contra: JUE,
+  turn: like('fugue', 112),
+  slow: like('crab', 88),
+  quick: like('canon', 138),
+  ground: like('inv', 100),
+  rest: like('crab', 96),
+  beat: like('canon', 126),
+  glide: like('fugue', 106),
+  bow: like('inv', 116),
+  segno: { ...JUE, bpm: 118 },
+  double: like('canon', 120),
+});
+// 六个和弦，几个调式共用，全部相对宫音。b 低音；p 铺底，只用五声里的音，所以永远不会和旋律撞小二度；
 // fit = 旋律音是 宫 商 角 徵 羽 时各得几分（根三五 = 3，七 = 2，九 / 六 = 1～1.5，十一 = 0～.5，压在三音上 = -1）
 export const CHORDS = {
   C: { i: 0, b: 0, p: [4, 7, 2], fit: [3, 1, 3, 3, 1.5] },

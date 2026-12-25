@@ -3,16 +3,18 @@ import { compile, initial } from './core.js';
 import { solve } from './solve.js';
 import { createInput } from './input.js';
 import { LOOKS } from './looks.js';
-import { G, go, $, opts, say, toast, toBoard, early, motion, touch, hosted, openVault } from './state.js';
+import { G, go, $, opts, say, toast, toBoard, early, motion, touch } from './state.js';
+import { want, away, expose, pad, grab } from './host.js';
+import { hosted, openVault } from './files.js';
 import { store } from './store.js';
 import { sayBoard, sayEcho } from './say.js';
 import { LEVELS, deal, checkSave, solved } from './course.js';
-import { audio, press, layout, dress, paintBack, startLoop, hooks } from './view.js';
-import { open, sheet, act, undo, restart, queue, mayRun, toward } from './play.js';
+import { audio, press, layout, dress, paintBack, startLoop, ahead, hooks } from './view.js';
+import { open, sheet, act, undo, restart, queue, count, mayRun, toward } from './play.js';
 import { INST } from './audio.js';
 import { hint, rest, closeHint } from './coach.js';
 import { win, skip, poster, redo, next, forward, again, encore, leave, replay, picture, wave } from './finish.js';
-import { suite, current, rush, reprint, home, wallPicture, wallWave } from './suite.js';
+import { suite, current, rush, nudge, reprint, home, onto, wallPicture, wallWave } from './suite.js';
 import { title, card, cardDone, wall, printWall, goBack, menu, resume, basics, wipe, enliven } from './screens.js';
 import { LESSONS } from './lessons.js';
 import { onward, tell } from './lesson.js';
@@ -26,6 +28,7 @@ Object.assign(go, {
   act,
   undo,
   queue,
+  count,
   win,
   poster,
   title,
@@ -57,13 +60,15 @@ const fire = (k, d, again, spot) => {
   if (k === 'mute') {
     G.mute = !G.mute;
     audio.volume(G.mute ? { music: 0, fx: 0 } : { music: opts().music, fx: opts().fx });
-    toast(G.mute ? '静音' : '声音已打开');
+    toast(G.mute ? '静音' : opts().music || opts().fx ? '声音已打开' : '两个音量都是 0，去菜单里调');
     return;
   }
   if (G.shownAt === Infinity) return; // 旧的一张正往外走，连按的第二下不算
   if ((k === 'menu' || k === 'ok') && !motion() && performance.now() - G.shownAt < 300) return;
+  const page = n => k === 'move' && !(d & 1) && (n.scrollTop += d ? 120 : -120); // 长纸：上下键翻
   if (lifted()) {
     if (k === 'menu') lay(lifted().id, false);
+    else page(lifted().firstElementChild);
     return;
   }
   if (G.mode === 'title') {
@@ -87,11 +92,13 @@ const fire = (k, d, again, spot) => {
   }
   if (G.mode === 'wall') {
     if (k === 'menu') goBack();
+    else page($('wall'));
     return;
   }
   if (G.mode === 'suite') {
     if (k === 'menu') wall();
     else if (k === 'ok') rush();
+    else if (k === 'tap') nudge();
     return;
   }
   if (G.won) {
@@ -124,17 +131,18 @@ const fire = (k, d, again, spot) => {
   } else if (k === 'undo') undo();
   else if (k === 'restart') restart();
   else if (k === 'hint') hint();
-  else if (k === 'board') say(sayBoard(G.C, G.S, G.skin));
-  else if (k === 'echo') say(sayEcho(G.C, G.S, G.skin));
+  else if (k === 'board') say(sayBoard(G.C, G.S));
+  else if (k === 'echo') say(sayEcho(G.C, G.S));
 };
-const input = createInput($('gl'), fire);
+const input = createInput(pad, fire);
 // 鼠标挪到能点着走的地方，换成小手
-$('gl').addEventListener('pointermove', e => {
+pad.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse') return;
   const on = G.mode === 'play' && !G.won && !G.busy && toward([e.clientX, e.clientY]) >= 0;
-  $('gl').style.cursor = on ? 'pointer' : '';
+  pad.style.cursor = on ? 'pointer' : '';
 });
 go.press = d => fire('move', d);
+go.again = () => fire('restart');
 // 说「按」还是「滑」，看人真正用的是什么：带键盘的平板、带触屏的电脑，猜都猜不准
 function by(finger) {
   document.documentElement.classList.toggle('touch', finger);
@@ -176,11 +184,11 @@ click('w-wav', wave);
 click('w-again', again);
 click('w-extra', encore);
 click('w-wall', wall);
-click('l-all', suite);
 click('l-back', goBack);
 click('s-stop', wall);
+click('s-next', onto);
 click('s-title', home);
-click('s-again', suite);
+click('s-again', () => suite(current().vol));
 click('s-save', wallPicture);
 click('s-wav', wallWave);
 click('m-close', () => menu(false));
@@ -205,8 +213,8 @@ click('m-reset', wipe);
 addEventListener('resize', layout);
 // 手机上滑动不算「点过页面」，手指抬起来才算，声音要到这时才放得出来
 addEventListener('pointerup', () => audio.unlock());
-document.addEventListener('visibilitychange', () => {
-  audio.suspend(document.hidden);
+away(gone => {
+  audio.suspend(gone);
   G.dirty = 2;
 });
 
@@ -227,12 +235,14 @@ if (hosted) {
 store.load();
 checkSave();
 audio.open();
-audio.volume({ music: opts().music, fx: opts().fx });
-layout();
+store.heed = () => {
+  if (!G.mute) audio.volume({ music: opts().music, fx: opts().fx });
+  layout();
+};
+store.heed();
 dress(LOOKS.canon, 'blue');
 document.title = '对位';
-globalThis.DW = {
-  // 给测试脚本用的把手
+expose('DW', {
   G,
   LEVELS,
   store,
@@ -244,6 +254,7 @@ globalThis.DW = {
   title,
   wall,
   suite,
+  ahead,
   INST,
   get S() {
     return G.S;
@@ -260,9 +271,9 @@ globalThis.DW = {
     const C = deal(l).C ?? compile(l);
     return solve(C, initial(C));
   },
-};
+});
 startLoop();
-window.focus(); // 嵌在别的网页里时，先试着把键盘要过来
-const want = new URLSearchParams(location.search).get('level');
-if (want) open(LEVELS.find(l => l.id === want) ?? LEVELS[+want - 1], { card: false, first: [] });
+grab();
+const level = want('level');
+if (level) open(LEVELS.find(l => l.id === level) ?? LEVELS[+level - 1], { card: false, first: [] });
 else title();

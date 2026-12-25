@@ -12,7 +12,7 @@
   --nw: 102px;
   --blend: multiply;
   /* 字压在底图上时，拿底色描一圈边 */
-  --halo: 0 0 2px var(--field), 0 0 3px var(--field), 0 0 4px var(--field), 0 0 5px var(--field);
+  --halo: 0 0 2px var(--rim), 0 0 3px var(--rim), 0 0 4px var(--rim), 0 0 5px var(--rim);
   --sans:
     'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Source Han Sans SC', 'Noto Sans SC', 'Microsoft YaHei',
     sans-serif;
@@ -173,6 +173,7 @@ kbd {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.nm,
 .rule:not(.new) {
   text-shadow: var(--halo);
 }
@@ -293,6 +294,9 @@ kbd {
   }
 }
 .hint p {
+  display: grid;
+  align-items: center;
+  min-height: 2lh; /* 一行两行都占两行的地方：一层层往下翻，框不变高矮，棋盘也就不跳 */
   text-wrap: balance;
 }
 .hint .row {
@@ -436,6 +440,12 @@ kbd {
   cursor: pointer;
   animation: press 1.6s ease-in-out infinite;
 }
+#x-do .word {
+  width: auto;
+  min-width: 54px;
+  padding: 0 14px;
+  font-size: 16px;
+}
 /* 两排按键并着摆：你按的，回声走的 */
 .both > div {
   display: flex;
@@ -510,9 +520,8 @@ kbd {
 }
 .tags .who {
   translate: -50% calc(-100% - 5px);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1.5px var(--edge);
+  background: var(--ink); /* 有时贴在白格子上，深底才看得出是贴上去的 */
+  color: var(--paper);
 }
 .tags .who::after {
   content: '';
@@ -521,7 +530,7 @@ kbd {
   top: 100%;
   translate: -50% -1px;
   border: 5px solid transparent;
-  border-top-color: var(--paper);
+  border-top-color: var(--ink);
   border-bottom: 0;
 }
 .tags .what {
@@ -690,6 +699,7 @@ kbd {
   }
   .hint p {
     flex: 1;
+    min-height: 0;
   }
   .hint .row {
     flex-wrap: nowrap;
@@ -735,6 +745,10 @@ kbd {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+#toast.low {
+  top: auto;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+}
 
 /* 标题：文字和自绘字形的左边对齐 */
 #title {
@@ -749,15 +763,8 @@ kbd {
 #title button {
   pointer-events: auto;
 }
-/* 白纸上的名牌用深底，才看得出是贴上去的 */
 #title .who {
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: none;
   font-size: clamp(12px, 1.2vw, 15px);
-}
-#title .who::after {
-  border-top-color: var(--ink);
 }
 #title .under {
   top: var(--t);
@@ -878,6 +885,13 @@ kbd {
   line-height: 1.3;
   max-width: max(calc(var(--s) * 2), 260px);
 }
+#c-tile {
+  margin-top: 14px;
+}
+#c-tile .tile {
+  height: 52px;
+  margin: 0;
+}
 #card .foot {
   bottom: clamp(20px, 4dvh, 40px);
 }
@@ -885,6 +899,15 @@ kbd {
   #card .foot {
     left: auto;
     right: clamp(20px, 6vw, 64px);
+  }
+}
+/* 矮而宽的屏幕，话底下没地方了：小图放到右边 */
+@media (max-height: 640px) and (min-aspect-ratio: 1 / 1) {
+  #c-tile {
+    position: absolute;
+    left: calc(100% + 20px);
+    bottom: 4px;
+    margin: 0;
   }
 }
 
@@ -946,6 +969,12 @@ kbd {
 #win .col button:not(.big) {
   padding-left: 0;
 }
+/* 加演、下一卷：框起来，别混在存图片那几样里 */
+#win #w-extra {
+  padding-inline: 10px;
+  border: 1.5px solid currentColor;
+  margin-block: 7px 3px;
+}
 @media (max-width: 760px) and (max-aspect-ratio: 4/3) {
   #win {
     --h: min(62dvh, 122vw);
@@ -964,6 +993,9 @@ kbd {
     flex-flow: row wrap;
     gap: 2px 20px;
   }
+  #win #w-extra {
+    margin-block: 0;
+  }
 }
 /* 横着拿的手机：海报在左，按钮排成几行，一屏放得下 */
 @media (max-height: 480px) and (orientation: landscape) {
@@ -977,11 +1009,18 @@ kbd {
     flex-flow: row wrap;
     gap: 2px 20px;
   }
+  #win #w-extra {
+    margin-block: 0;
+  }
 }
 
 /* 终曲：每首响起时，它的海报当场印出来 */
 #suite {
   color: var(--fg);
+  pointer-events: none; /* 点画面落在底下的画布上：连点两下，剩下的直接印完 */
+}
+#suite .coda {
+  pointer-events: auto;
 }
 .hang {
   position: absolute;
@@ -1075,36 +1114,57 @@ kbd {
   }
 }
 
-/* 海报墙：灰墙上四章各占一角，封面在正中相遇 */
+/* 海报墙：三卷从上往下挂，一章一排，封面打头 */
 #wall {
   --g: clamp(8px, 1.1vw, 16px);
-  --G: clamp(26px, 2.8vw, 40px);
-  --w: min((100vw - 48px - 6 * var(--g) - var(--G))/8, (100dvh - 88px - 2 * var(--g) - var(--G))/5.6);
+  --w: min((100vw - 48px - 7 * var(--g)) / 8, 150px);
+  --wide: calc(8 * var(--w) + 7 * var(--g));
   overflow: auto;
   background: #b9bdc6;
   color: #17132e;
-  display: grid;
-  grid-template-rows: auto 1fr;
   overscroll-behavior: contain;
 }
 #wall header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 8px 24px 0;
+  gap: 0 14px;
+  padding: 6px max(24px, calc((100vw - var(--wide)) / 2));
+  background: #b9bdc6;
 }
 #wall h2 {
   font-size: 20px;
   line-height: 1;
 }
-#l-sum {
+#l-sum,
+.vh p {
   font-variant-numeric: tabular-nums;
+}
+#l-vols {
+  display: flex;
+  margin-left: 10px;
+}
+#l-vols button {
+  position: relative;
+  font-weight: 600;
+}
+/* 正翻到的那一卷，底下印一道 */
+#l-vols [aria-current='true']::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 7px;
+  height: 3px;
+  background: currentColor;
 }
 #l-key {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-left: 14px;
+  margin-left: auto;
   font-size: 14px;
 }
 #l-key .best {
@@ -1112,29 +1172,41 @@ kbd {
   position: static;
   width: 13px;
 }
-#l-all {
-  margin-left: auto;
-  font-weight: 600;
-}
-#l-all[hidden] + #l-back {
-  margin-left: auto;
-}
 #l-back {
+  order: 9;
   font-weight: 600;
+}
+#l-key[hidden] ~ #l-back,
+#l-back:has(~ #l-key[hidden]) {
+  margin-left: auto;
 }
 #l-grid {
-  position: relative;
   display: grid;
-  grid-template-columns: auto auto;
-  gap: var(--G);
   justify-content: center;
-  align-content: center;
-  place-self: center;
-  padding: 8px 0 24px;
+  padding: 4px 0 40px;
+}
+.vol {
+  display: grid;
+  gap: calc(var(--g) * 1.6);
+  padding: 14px 0 10px;
+}
+.vh {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.vh h3 {
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.3;
+}
+.vh button {
+  margin-left: auto;
+  padding-right: 0;
+  font-weight: 600;
 }
 .ch {
   display: grid;
-  grid-template-columns: repeat(4, var(--w));
+  grid-template-columns: repeat(8, var(--w));
   grid-auto-rows: calc(var(--w) * 1.4);
   gap: var(--g);
 }
@@ -1147,16 +1219,6 @@ kbd {
 }
 .cover {
   position: relative;
-  grid-area: 2/4;
-}
-.ch:nth-child(2) .cover {
-  grid-area: 2/1;
-}
-.ch:nth-child(3) .cover {
-  grid-area: 1/4;
-}
-.ch:nth-child(4) .cover {
-  grid-area: 1/1;
 }
 .ch button {
   position: relative;
@@ -1203,27 +1265,6 @@ kbd {
   font-weight: 600;
   opacity: 0.8;
 }
-.ch:nth-child(2n) .cover .cap {
-  left: auto;
-  right: 6%;
-}
-/* 横着拿的手机：格子要大到认得出，一屏放不下就往下滚 */
-@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
-  #wall {
-    --w: calc((100vw - 48px - 6 * var(--g) - var(--G)) / 8);
-  }
-  #wall header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: #b9bdc6;
-    padding: 4px 24px;
-  }
-  #l-grid {
-    align-content: start;
-    place-self: start center;
-  }
-}
 .best {
   position: absolute;
   right: 6%;
@@ -1248,85 +1289,69 @@ kbd {
     background-color: var(--pp);
   }
 }
+/* 一卷的最后：一道横线，正中贴着终曲 */
+.end {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.end::before,
+.end::after {
+  content: '';
+  flex: 1;
+  height: 1.5px;
+  background: currentColor;
+  opacity: 0.35;
+}
 .last {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 8px);
-  translate: -50% -50%;
-  width: clamp(76px, calc(var(--w) * 0.78), 128px);
+  flex: none;
+  width: clamp(88px, calc(var(--w) * 0.78), 120px);
   aspect-ratio: 1;
   border-radius: 50%;
   padding: 0;
   background: #17132e;
   color: #f4f7f9;
-  font-size: clamp(16px, calc(var(--w) * 0.15), 23px);
-  box-shadow: 0 0 0 5px #b9bdc6;
+  font-size: clamp(16px, calc(var(--w) * 0.15), 22px);
   transition: transform 0.16s;
 }
 .last.done {
   background: radial-gradient(closest-side, #f54352 0 46%, #f4f7f9 47% 62%, #1b3fd1 63% 84%, #f4f7f9 85%);
   color: #17132e;
 }
-/* 还没开：四章中间只有一个小十字，手指点的范围比它大 */
 .last[aria-disabled] {
-  width: 44px;
   background: none;
-  box-shadow: none;
+  color: inherit;
+  border: 1.5px dashed currentColor;
   opacity: 0.6;
   cursor: default;
 }
-.last[aria-disabled]::before {
-  content: '';
-  display: block;
-  width: calc(var(--G) * 0.62);
-  margin: auto;
-  aspect-ratio: 1;
-  border: 1.5px solid #17132e;
-  border-radius: 50%;
-  background:
-    linear-gradient(#17132e, #17132e) 50%/100% 1.5px no-repeat,
-    linear-gradient(#17132e, #17132e) 50%/1.5px 100% no-repeat;
-}
-.last[aria-disabled] b {
-  display: none;
+/* 横着拿的手机：八张一排，排满 */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  #wall header {
+    padding-block: 2px;
+  }
 }
 @media (max-aspect-ratio: 1/1) {
-  .ch:nth-child(2n) .cover .cap {
-    left: 6%;
-    right: auto;
-  }
   #wall {
     --g: 8px;
-    --w: calc((100vw - 32px - 3 * var(--g)) / 4);
+    --w: min((100vw - 32px - 3 * var(--g)) / 4, 150px);
+    --wide: calc(4 * var(--w) + 3 * var(--g));
   }
   #wall header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: #b9bdc6;
-    padding: 6px 16px;
     flex-wrap: wrap;
-    gap: 0 14px;
+    padding: 4px max(16px, calc((100vw - var(--wide)) / 2));
   }
-  #l-key {
-    order: 9;
-    flex-basis: 100%;
-    margin: 0 0 4px;
+  #l-back {
+    order: 0;
+    margin-left: auto;
+    padding-right: 0;
   }
-  #l-grid {
-    grid-template-columns: 1fr;
-    gap: 22px;
-    align-content: start;
-    padding-bottom: 40px;
+  #l-vols {
+    flex: 1 0 auto;
+    margin-left: -14px;
   }
-  .ch .cover {
-    grid-area: 1/1 !important;
-  }
-  .last {
-    position: static;
-    translate: none;
-    justify-self: center;
-    width: 96px;
+  .ch {
+    grid-template-columns: repeat(4, var(--w));
   }
 }
 
@@ -1446,6 +1471,30 @@ kbd {
   padding: 12px 0 20px;
   background: var(--paper);
 }
+/* 往下还有没露出来的 */
+.cue {
+  position: absolute;
+  inset: auto 0 100%;
+  padding: 30px 0 2px;
+  background: linear-gradient(transparent, var(--paper) 60%);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+.cue::after {
+  content: '';
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 1px;
+  border: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  border-bottom: 0;
+}
+.book:not(.more) .cue {
+  display: none;
+}
 .show {
   /* 永远用头一章的颜色，和旁边的字对得上 */
   --paper: #f4f7f9;
@@ -1486,6 +1535,11 @@ kbd {
 }
 .book li b {
   font-size: 17px;
+}
+.tile {
+  height: 26px;
+  margin-right: 8px;
+  vertical-align: -7px;
 }
 #h-rules b {
   display: block;

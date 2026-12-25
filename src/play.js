@@ -1,17 +1,17 @@
 // 玩一关：开局、走步、退步、重来。练习也在这里走。规则全在 core.js，这里只负责把一步变成动画、声音和存档。
-import { DIRS, initial, step, won, pressed, heard, open as canEnter } from './core.js';
+import { DIRS, initial, step, won, pressed, heard, enter } from './core.js';
 import { createScene } from './scene.js';
 import { MODES, pickChord, voicing } from './music.js';
 import { INST, endParts } from './audio.js';
-import { G, go, $, opts, say, toBoard } from './state.js';
+import { G, go, $, opts, say, toBoard, thump } from './state.js';
 import { sayStep, sayBoard } from './say.js';
 import { store } from './store.js';
-import { LEVELS, deal, inChapter, solved, led, numberOf, two, ruleOf } from './course.js';
-import { audio, strip, newSheet, show, frameBoard, paintBack } from './view.js';
+import { LEVELS, deal, modeOf, inChapter, solved, led, numberOf, two, ruleOf, signOf } from './course.js';
+import { audio, strip, newSheet, show, frameBoard, paintBack, numberBox } from './view.js';
 import { pin } from './tags.js';
 import { due, practise, tell, pass } from './lesson.js';
 import { arrows } from './guide.js';
-import { lookOf, modeOf, fieldOf, tuneOf, artOf } from './piece.js';
+import { lookOf, fieldOf, tuneOf, artOf, legs } from './piece.js';
 import { watch, rest, forget, closeHint, off } from './coach.js';
 
 // 章名在哪一关前面翻开。头一章等解开第一关再报章名：先玩过，再告诉人这叫什么
@@ -39,18 +39,19 @@ export const sheet = l =>
       });
       G.scene = createScene(G.C, G.look, G.skin);
       if (l.for || LEVELS.indexOf(l) < 2) Object.assign(G.scene, { pace: 540, wall: 700 }); // 头一回看，都慢一点
+      numberBox();
       show('play');
       start();
       hud();
       frameBoard();
       paintBack();
       toBoard();
-      say(`${l.for ? '' : `第 ${numberOf(l)} 关，`}${l.name}。${sayRule(l)}${sayBoard(G.C, G.S, G.skin)}`);
+      say(`${l.for ? '' : `第 ${numberOf(l)} 关，`}${l.name}。${sayRule(G.L)}${sayBoard(G.C, G.S)}`);
     },
     lookOf(l),
     fieldOf(l),
   );
-const sayRule = l => (l.for ? '' : `${ruleOf(l)}。`);
+const sayRule = l => (l.for ? '' : [ruleOf(l), signOf(l), ''].filter((t, i) => t || i === 2).join('。'));
 function start() {
   const { C, L, scene } = G;
   Object.assign(G, {
@@ -61,6 +62,7 @@ function start() {
     onBeat: null,
     stepAt: -1e9,
     fresh: false,
+    plan: null,
     chord: null,
     dropped: null,
     log: { tried: new Set(), since: performance.now(), steps: 0, bumps: 0 },
@@ -112,13 +114,14 @@ export function queue() {
   scene.showNext = opts().arrows;
   scene.queue = C.voices.map((f, i) => {
     const v = i + 1;
-    const d = heard(f, S.t, S.hist);
-    return { v, d, stop: d >= 0 && !free(d, S.pos[v], press), wait: d < 0 && f.kind !== 'tape' && S.t < f.delay };
+    const d = heard(f, S.t, S.ear);
+    const n = f.stride ?? 1; // 一步走几格
+    return { v, d, n, stop: d >= 0 && !free(d, S.pos[v], press), wait: d < 0 && f.kind !== 'tape' };
   });
   scene.trail = led(G.L) && !off() ? arrows(G.L.id, C, S) : []; // 按错了一下，先叫人退一步，不画新的路
   G.dirty = 2;
 }
-const free = (d, at, press) => canEnter(G.C, G.C.next[d][at], press, G.S.pos);
+const free = (d, at, press) => enter(G.C, at, d, G.S, press) >= 0;
 // 同一章里读法变了（晚一拍变成晚两拍），规则那行就贴成一张醒目的纸条
 const changed = () => {
   const q = LEVELS[LEVELS.findIndex(l => l.id === G.L.id) - 1];
@@ -126,7 +129,7 @@ const changed = () => {
 };
 const line = text => {
   const s = document.createElement('span');
-  s.textContent = text;
+  s.textContent = text.replaceAll(' ', '\u00a0'); // 「1 拍」别拆成两行
   return s;
 };
 function hud() {
@@ -138,12 +141,15 @@ function hud() {
   $('p-no').textContent = soft ? '' : `第 ${+G.label} 关　`;
   $('p-rule').classList.toggle('new', !soft && changed());
   $('p-rule').replaceChildren(...(soft ? [] : ruleOf(L).split('；').map(line))); // 两个回声读法不同，各占一行
+  $('p-sign').replaceChildren(...(soft || !signOf(L) ? [] : [line(signOf(L))]));
   rest();
   if (soft) tell();
   count();
 }
 export function count() {
-  $('p-count').innerHTML = `${G.S.t}<small>步</small>`;
+  const s = document.createElement('small');
+  s.textContent = '步';
+  $('p-count').replaceChildren(String(G.S.t), s);
 }
 
 // 长按连走：只在前面走得通、上一步又没有新情况时继续。撞墙也算一拍，不能让长按替人撞
@@ -183,10 +189,11 @@ export function act(u, now = performance.now()) {
     S.pos.some((p, v) => p === C.mark[v] && before.pos[v] !== p);
   scene.set(S, moves, now);
   G.stepAt = now;
-  G.nextOk = now + 78;
+  G.nextOk = now + (moves.some(a => a.swap || a.to !== a.way.at(-1)) ? 190 : 78); // 跳过去、对调了，让人看清楚再走下一步
   queue();
   count();
   closeHint();
+  thump(moves[0].bump ? 'medium' : 'light');
   // 撞墙弹的是「想去的那一格」的闷音：过几拍回声走通时，会替你把它弹出来。过关那一拍谁都不许是闷音
   audio.step(
     moves
@@ -197,7 +204,7 @@ export function act(u, now = performance.now()) {
       .filter(a => a.d >= 0),
   );
   sounds(before);
-  say(sayStep(C, before, S, moves, skin));
+  say(sayStep(C, before, S, moves));
   if (!done && S.t % 4 === 1) {
     const near = G.stack.slice(-3).flatMap(q => q.b.act.map((a, v) => tune.at(v, a.to)));
     const c = pickChord(modeOf(L), near, G.chord);
@@ -232,10 +239,7 @@ function sounds(before) {
   });
 }
 // 退掉的步子不会白费：走过的路记下来，过关时淡淡地印在海报上
-const remember = q =>
-  q.b.act.forEach((a, v) => {
-    if (a.d >= 0 && !a.bump) G.log.tried.add(v * 1e4 + a.from * 100 + a.to);
-  });
+const remember = q => q.b.act.forEach((a, v) => legs(a, v).forEach(e => G.log.tried.add(e)));
 export function undo() {
   if (G.mode !== 'play' || G.busy || G.won) return;
   G.pending.length = 0;

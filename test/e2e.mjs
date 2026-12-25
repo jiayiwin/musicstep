@@ -4,7 +4,7 @@
 import { serve, launch } from '../tools/chrome.mjs';
 import { compile, initial, step, key, won } from '../src/core.js';
 import { solve } from '../src/solve.js';
-import { LEVELS } from '../src/levels.js';
+import { LEVELS, VOLUMES, inVolume, ruleOf } from '../src/course.js';
 import { LESSONS } from '../src/lessons.js';
 import { GUIDED, guide, TIPS } from '../src/guide.js';
 
@@ -27,12 +27,14 @@ const test = (group, name, { at, noisy, fresh, before = '', ...page }, body) =>
     page: { ...page, before: (fresh ? '' : MET) + before },
     body,
   });
-const MET = `try{localStorage.getItem('duiwei.v1')||localStorage.setItem('duiwei.v1','{"v":1,"seen":{"xc1":1,"xc3":1,"xi1":1,"xr1":1,"xf1":1}}')}catch{};`;
+const DONE = JSON.stringify({ v: 1, seen: Object.fromEntries(LESSONS.map(l => ['x' + l.for, 1])) }); // 每一张练习都做过了
+const MET = `try{localStorage.getItem('duiwei.v1')||localStorage.setItem('duiwei.v1','${DONE}')}catch{};`;
 const must = (good, why) => {
   if (!good) throw Error(why);
 };
 const q = JSON.stringify;
 const ready = mode => `DW.G.mode===${q(mode)}&&!DW.G.busy`;
+const PLAYALL = "document.querySelector('#l-grid .all:not([hidden])').click()"; // 海报墙上，第一卷旁边的「连起来听」
 const textOf = id => `document.getElementById(${q(id)}).textContent`;
 const tapOn = id => `document.getElementById(${q(id)}).click()`;
 const shown = id => `!document.getElementById(${q(id)}).hidden`;
@@ -143,6 +145,26 @@ test('flow', '从海报墙进关', {}, async p => {
   await p.until(ready('play'));
   must(await p.ev('DW.G.L.id==="c1"'), '点开的不是第一关');
 });
+test('flow', '重玩解过的关，下一关就是挨着的那一关', { at: 1 }, async p => {
+  await pretend(p, ['c1', 'c2', 'c3']);
+  await win(p);
+  await settled(p);
+  must((await p.ev(textOf('b-next'))) === '下一关', `按钮写的是「${await p.ev(textOf('b-next'))}」`);
+  await p.click('#b-next');
+  await moved(p, 'c1');
+  must((await p.ev('DW.G.L.id')) === 'c2', `去了 ${await p.ev('DW.G.L.id')}`);
+});
+test('flow', '后面几关早解过了，按钮上写明去第几关', { at: 2 }, async p => {
+  await pretend(p, ['c1', 'c3', 'c4']);
+  await win(p);
+  await settled(p);
+  must((await p.ev(textOf('b-next'))) === '去第 5 关', `按钮写的是「${await p.ev(textOf('b-next'))}」`);
+  await toPoster(p);
+  must((await p.ev(textOf('w-next'))) === '去第 5 关', `海报页的按钮写的是「${await p.ev(textOf('w-next'))}」`);
+  await p.click('#w-next');
+  await moved(p, 'c2');
+  must((await p.ev('DW.G.L.id')) === 'c5', `去了 ${await p.ev('DW.G.L.id')}`);
+});
 test('flow', '从海报墙进没解过的关', {}, async p => {
   await pretend(p, ['c1']);
   await p.ev(tapOn('t-wall'));
@@ -176,7 +198,7 @@ test('flow', '在线版不给存时不摆按钮', { at: 1, before: 'window.claud
   for (const id of ['w-save', 'w-wav']) must(!(await p.ev(shown(id))), `${id} 还摆着`);
 });
 test('flow', '打开全部关卡', {}, async p => {
-  await p.ev('DW.store.data.opts.all=true');
+  await p.ev("DW.store.set('all',true)");
   await p.ev(tapOn('t-wall'));
   await p.until(ready('wall'));
   const shut = await p.ev("document.querySelectorAll('#l-grid button[aria-disabled]').length");
@@ -306,8 +328,8 @@ test('first', '练过的不再练，刷新网页也记得', { fresh: true }, asy
   must(await p.ev('DW.G.L.id==="c1"'), '又练了一遍');
 });
 for (const [who, size, want] of [
-  ['电脑', {}, '用方向键走，回声下一拍照着走。让你们俩同时站上自己的靶子。'],
-  ['手机', PHONE, '往哪滑就往哪走，回声下一拍照着走。让你们俩同时站上自己的靶子。'],
+  ['电脑', {}, '照方框里的箭头按方向键，回声下一拍照着走。让你们俩同时站上自己的靶子。'],
+  ['手机', PHONE, '照方框里的箭头滑，回声下一拍照着走。让你们俩同时站上自己的靶子。'],
 ])
   test('first', `${who}上跳过练习，第一关先说怎么走`, { fresh: true, ...size }, async p => {
     const note = () => p.ev(`[${textOf('p-note')},document.getElementById('p-note').className.includes('now')]`);
@@ -344,6 +366,13 @@ test('first', '用手指就说滑，用键盘就说按', { fresh: true, ...PHONE
 // 照着键帽走，几下能过
 async function follow(p, most) {
   for (let i = 0; i < most && !(await p.ev('DW.G.won')); i++) {
+    // 教歪了、救不回来的，指的是「从头来」：点它，回到第一句
+    if (await p.ev("document.querySelector('#x-do .keycap.word')?.textContent==='R'")) {
+      must(!(await p.ev('DW.solve().path?.length')), '还走得通，却叫人从头来');
+      await p.click('#x-do .keycap.word');
+      await p.until('DW.S.t===0', 3000);
+      continue;
+    }
     const d = '上右下左'.indexOf(await p.ev(capAt));
     must(d >= 0, `「${await p.ev(textOf('x-text'))}」后面没有键帽`);
     await play(p, [d]);
@@ -411,15 +440,76 @@ test('first', '玩到一半翻「怎么玩」：写着这一关的规则和遇�
   await p.click('#m-help');
   await p.until(shown('help'), 2000);
   await right(p, 'h-now', '上下反着走');
-  await right(p, 'h-known', '踏板和桥');
+  for (const t of ['踏板和桥', '上下反着的回声']) await right(p, 'h-here', t);
+  await right(p, 'h-known', '倒着走的回声');
+  must(!(await p.ev(`/踏板和桥|上下反着/.test(${textOf('h-known')})`)), '这一关用得上的，底下又说了一遍');
   await p.sleep(450);
   await p.click('#h-try'); // 教完一遍，回到这一关，走过的还在
   await p.until(inLesson('t1'));
   await play(p, [1, 1, 1]);
+  await right(p, 'x-next', '继续');
+  await p.click('#x-next'); // 玩过第三关的人，踏板和桥也算基本功，一起再教
+  await p.until(inLesson('t4'));
+  await play(p, [1, 1, 3]);
   await right(p, 'x-next', '回第 9 关');
   await p.click('#x-next');
   await p.until(inLesson('i2'));
   must((await p.ev('DW.S.t')) === 1, '走过的那一步没了');
+});
+test('first', '「怎么玩」先讲这一关棋盘上有的，不用往下翻', { at: 'd7', ...PHONE }, async p => {
+  await p.click('#b-menu');
+  await p.until(shown('menu'), 2000);
+  await p.sleep(450);
+  await p.click('#m-help');
+  await p.until(shown('help'), 2000);
+  const names = await p.ev("[...document.querySelectorAll('#h-here b')].map(b=>b.textContent.trim()).join()");
+  must(names === '踏板和桥,双框的桥,记号格', `列的是「${names}」`);
+  const drawn = await p.ev(`[...document.querySelectorAll('#h-here li,#h-known li')].map(li=>{
+    const c=li.querySelector('canvas');
+    if(!c)return 0;
+    const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();
+    for(let i=0;i<d.length;i+=4)s.add(d[i]+','+d[i+1]+','+d[i+2]+','+d[i+3]);
+    return s.size}).join()`);
+  const n = drawn.split(',').map(Number);
+  must(n.slice(0, 3).every(k => k > 5) && n.filter(k => k > 5).length === 8, `八种格子前头的小图没画全：${drawn}`);
+  const low = await p.ev("document.getElementById('h-here').getBoundingClientRect().bottom-document.getElementById('h-ok').getBoundingClientRect().top");
+  must(low < 0, `被底下的按钮挡住了 ${low.toFixed(0)} 像素`);
+});
+test('first', '「怎么玩」往下还有的时候说一声，翻到底就收起来', { at: 'd7', ...PHONE }, async p => {
+  await p.ev(tapOn('m-help'));
+  await p.until(shown('help'), 2000);
+  const cue = "getComputedStyle(document.querySelector('#help .cue')).display!=='none'";
+  must(await p.ev(cue), '底下还有，却没说');
+  await p.ev("document.querySelector('#help .book').scrollTop=1e5;1");
+  await p.until(`!(${cue})`, 1500);
+});
+test('first', '终曲里你是环，「怎么玩」跟着改口；放的不是你自己那次，也照实说', { at: 'end' }, async p => {
+  const look = async (id, you, its) => {
+    await p.ev(`DW.G.mode='x';DW.show(${q(id)});1`);
+    await p.until(`${ready('play')}&&DW.G.L.id===${q(id)}`);
+    await p.sleep(450);
+    await p.ev(tapOn('m-help'));
+    await p.until(shown('help'), 2000);
+    await right(p, 'h-you', you);
+    await right(p, 'h-its', its);
+    must((await p.ev(shown('h-tape'))) === (id !== 'coda3'), '「慢一拍」和「照从前的走法」说反了');
+    await p.sleep(450);
+    await p.ev(tapOn('h-ok'));
+    await p.until(`!(${shown('help')})`, 2000);
+  };
+  await look('end', '圆环是你', '备好的走法');
+  for (const [id, where] of [['play', '屏幕上写着'], ['live', '念出来的是']]) must(!(await p.ev(`document.getElementById('${id}').textContent.includes('从前的你')`)), `放的是备好的一份，${where}「从前的你」`);
+  await pretend(p, ['c4']);
+  await look('end', '圆环是你', '从前的你');
+  await look('coda3', '实心的是你', '圆环是你的回声');
+});
+test('first', '第三卷的章名卡画着那一章的格子，别的章不画', {}, async p => {
+  for (const [id, n] of [['p1', 1], ['z1', 1], ['n1', 0], ['c2', 0], ['coda3', 0]]) {
+    await p.ev(`DW.open(DW.LEVELS.find(l=>l.id===${q(id)}),{card:true,first:[]});1`);
+    await p.until(`${ready('card')}&&document.getElementById('c-name').textContent.endsWith(DW.LEVELS.find(l=>l.id===${q(id)}).ch==='coda3'?'对位':'')`);
+    const got = await p.ev("document.querySelectorAll('#c-tile canvas').length");
+    must(got === n, `${id} 的章名卡上有 ${got} 张小图`);
+  }
 });
 test('first', '网址带 ?new：当成头一次来，存档不动', { path: 'index.html?new' }, async p => {
   await pretend(p, ['c1', 'c2']);
@@ -428,6 +518,10 @@ test('first', '网址带 ?new：当成头一次来，存档不动', { path: 'ind
   await p.key('Enter');
   await p.until(inLesson('t1'));
   await play(p, [1, 1, 1]);
+  await p.click('#x-next');
+  await p.until(inLesson('t4'));
+  await play(p, [1, 1, 3]);
+  await right(p, 'x-next', '第 3 关');
   await p.click('#x-next');
   await p.until(`${ready('card')}||${inLesson('c3')}`);
   must((await p.ev('Object.keys(DW.store.data.solved).join()')) === 'c1,c2', '存档变了');
@@ -632,7 +726,7 @@ test('first', '只差一两步时按 H，直接说下一步，底下那句先收
 });
 // 等得久的那几句：把长的计时缩到十分之一
 const NUDGE = way =>
-  `${textOf('p-note')}==='试试按'&&document.querySelector('#p-note .keycap')?.getAttribute('aria-label')===${q(way)}`;
+  `${textOf('p-note')}.endsWith('试试按')&&document.querySelector('#p-note .keycap')?.getAttribute('aria-label')===${q(way)}`;
 const HASTE = 'window.setTimeout=(f=>(g,ms,...a)=>f(g,ms>=10000?ms/10:ms,...a))(window.setTimeout);';
 test('first', '头两关停着不动，会推一把', { at: 1, before: HASTE }, async p => {
   await p.until(NUDGE('右'), 4000);
@@ -718,7 +812,7 @@ for (const [what, first, want] of [
     await win(p);
     await toPoster(p);
     const go = await p.ev(textOf('w-next'));
-    must(go === '连起来听', `终曲之后的按钮是「${go}」`);
+    must(go === '整卷连起来听', `终曲之后的按钮是「${go}」`);
     // 解开以后录音就定住：重玩原来那关，终曲存好的解法照样成立
     await p.ev(`delete DW.store.data.solved[${q(coda.tape)}]`);
     await p.ev(`DW.store.solve(${q(coda.tape)},${q(finish(dirs('UULU')))})`);
@@ -809,6 +903,31 @@ test('hint', '看完演示回到原处，也可以先去下一关', { at: 2 }, a
   await moved(p, 'c2');
 });
 
+test('hint', '看完演示，走法留在谱上：照着走就一步步对上，走岔了收起来，退回去又有', { at: 8 }, async p => {
+  const path = await p.ev('DW.solve().path');
+  const ahead = 'DW.ahead().length';
+  must(!(await p.ev(ahead)), '还没演示就泄了底');
+  await p.ev("window.most=0;new MutationObserver(()=>most=Math.max(most,parseInt(document.getElementById('p-count').textContent))).observe(document.getElementById('p-count'),{childList:true});1");
+  await p.key('h');
+  await p.until(shown('hint'), 1500);
+  for (const b of ['再说明白点', '告诉我下一步', '整段走给我看']) await hintButton(p, b);
+  await p.until('DW.G.demo', 1500);
+  must(!(await p.ev(ahead)), '演示的时候谱上不该有两份');
+  await p.until(`!DW.G.demo&&!DW.G.busy&&${shown('hint')}`);
+  must((await p.ev('most')) === path.length, `演示时步数只数到 ${await p.ev('most')}`);
+  must(parseInt(await p.ev(textOf('p-count'))) === 0, '看完演示，步数没有回到原处');
+  must((await p.ev(ahead)) === path.length, '看完演示，谱上没留下走法');
+  await play(p, [path[0]]);
+  must((await p.ev(ahead)) === path.length - 1, '照着走了一步，剩下的没跟着往前');
+  await play(p, [(path[1] + 1) % 4]);
+  must(!(await p.ev(ahead)), '走岔了，原来的走法还写着');
+  await p.key('z');
+  await p.until('DW.S.t===1', 2000);
+  must((await p.ev(ahead)) === path.length - 1, '退回去，走法没有回来');
+  await p.key('r');
+  await p.until('DW.S.t===0', 2000);
+  must((await p.ev(ahead)) === path.length, '从头来，走法没有回来');
+});
 test('hint', '提示框开着按 Esc，先收提示框，再按一次才是菜单', { at: 2 }, async p => {
   await p.key('h');
   await p.until(shown('hint'), 1500);
@@ -1177,7 +1296,7 @@ test('fixed', '连按两下 Esc 只退一层', { at: 3 }, async p => {
   await p.until(shown('menu'), 2000);
   await p.ev(tapOn('m-wall'));
   await p.until(ready('wall'));
-  await p.ev(tapOn('l-all'));
+  await p.ev(PLAYALL);
   await p.until(ready('suite'));
   await twice();
   await p.until(ready('wall'));
@@ -1192,7 +1311,7 @@ test('fixed', '整首曲子刚开就走，不会在别处响起来', {}, async p
   await pretend(p, ['c1', 'c2']);
   await p.ev(tapOn('t-wall'));
   await p.until(ready('wall'));
-  await p.ev(tapOn('l-all'));
+  await p.ev(PLAYALL);
   await p.until(ready('suite'));
   await p.sleep(420); // 纸印完了，还差一口气就开演
   const began = await p.ev('!!DW.U.clock'); // 机器忙的时候，这口气可能已经过去了
@@ -1213,7 +1332,7 @@ for (const [w, h] of [
       LEVELS.slice(0, 12).map(l => l.id),
     );
     for (const [go, back, to] of [
-      ["document.getElementById('l-all').click()", '回海报墙', 'wall'],
+      [PLAYALL, '回海报墙', 'wall'],
       ['DW.suite();1', '回标题', 'title'],
     ]) {
       if (to === 'wall') {
@@ -1233,10 +1352,25 @@ for (const [w, h] of [
       );
       must(gap >= 0, `海报被盖住 ${-gap} 像素`);
       must((await p.ev(textOf('s-title'))) === back, `按钮该写「${back}」`);
+      must((await p.ev(shown('s-next'))) === (to === 'title'), '从海报墙来听的，不该催着往下玩；听完终曲的，要能接着玩');
       await p.ev(tapOn('s-title'));
       await p.until(ready(to));
     }
   });
+test('fixed', '整卷听完，直接接着玩没解开的那一关', {}, async p => {
+  await pretend(
+    p,
+    LEVELS.slice(0, 12).map(l => l.id),
+  );
+  await p.ev('DW.suite();1');
+  await p.until(`${ready('suite')}&&DW.U.clock`);
+  await p.key('Enter');
+  await p.until(shown('s-coda'), 3000);
+  must((await p.ev(textOf('s-next'))) === '接着玩「倒影」', `按钮写的是「${await p.ev(textOf('s-next'))}」`);
+  await p.until("document.activeElement?.id==='s-next'", 2000);
+  await p.key('Enter');
+  await p.until(`${ready('play')}&&DW.G.L.id==='i6'`);
+});
 test('fixed', '两根手指捏合不算退一步', { at: 1, ...PHONE }, async p => {
   await play(p, [0]);
   await finger(p, 'touchStart', [150, 300], [250, 300]);
@@ -1266,9 +1400,10 @@ test('fixed', '没开的关，点了说清楚先做什么', {}, async p => {
   await p.until(ready('wall'));
   await p.sleep(350);
   for (const [where, want] of [
-    ['.ch:nth-child(2) button', '先在「卡农」里再解开 3 关'],
-    ['.ch:nth-child(4) button', '先在「卡农」里再解开 3 关'],
-    ['.last', '四章的「音叉」和「送行」都解开才开'],
+    ['.vol:nth-child(1) .ch:nth-of-type(2) button', '先在「卡农」里再解开 3 关'],
+    ['.vol:nth-child(1) .ch:nth-of-type(4) button', '先在「卡农」里再解开 3 关'],
+    ['.vol:nth-child(2) .ch button', '先在「卡农」里再解开 3 关'],
+    ['.last', '这一卷各章的「音叉」和「送行」都解开才开'],
   ]) {
     await p.ev(`document.querySelector('#l-grid ${where}').click()`);
     const said = await p.ev(textOf('toast'));
@@ -1311,6 +1446,202 @@ for (const [w, h] of [
         await look('两句话都在');
       },
     );
+// 每一关在最挤的几种屏幕上：格子够大，关名、规则、字条、「退几步」都不盖棋盘，棋盘不出画面、不压谱带
+const CROWD = `(()=>{
+  const c=DW.G.cam,Q=DW.C.cells.map(({x,y})=>[...c.project(x-.45,y-.45,.4),...c.project(x+.45,y+.45,0)]);
+  const cell=c.project(1,0,0)[0]-c.project(0,0,0)[0],band=document.getElementById('band').getBoundingClientRect(),bad=[];
+  for(const id of ['slug','p-note','b-dead']){const e=document.getElementById(id);if(!e.offsetWidth)continue;const r=e.getBoundingClientRect();
+    if(r.left<0||r.right>innerWidth||r.top<0)bad.push(id+' 出了画面');
+    if(Q.some(q=>q[2]>r.left&&q[0]<r.right&&q[3]>r.top&&q[1]<r.bottom))bad.push(id+' 压着棋盘')}
+  if(Q.some(q=>q[0]<0||q[2]>innerWidth||q[1]<0))bad.push('棋盘出了画面');
+  if(band.width>innerWidth*.9&&Q.some(q=>q[3]>band.top+1))bad.push('棋盘压着谱带');
+  return [cell,bad]})()`;
+for (const [w, h, least] of [
+  [568, 320, 34],
+  [667, 325, 34],
+  [844, 390, 40],
+  [320, 568, 34],
+  [375, 553, 34],
+  [390, 844, 44],
+])
+  for (let i = 0; i < LEVELS.length; i += 18)
+    test('crowd', `${w}×${h} 第 ${i + 1} 到 ${i + 18} 关都摆得开`, { at: 1, w, h, dpr: 2, mobile: true }, async p => {
+      const wrong = [];
+      for (const { id } of LEVELS.slice(i, i + 18)) {
+        await p.ev(`DW.G.mode='x';DW.show(${q(id)});1`);
+        await p.until(`${ready('play')}&&DW.G.L.id===${q(id)}`);
+        const look = async what => {
+          await p.sleep(60);
+          const [cell, bad] = await p.ev(CROWD);
+          if (cell < least) wrong.push(`${id} ${what}一格只有 ${cell.toFixed(1)} 像素`);
+          for (const t of bad) wrong.push(`${id} ${what}${t}`);
+        };
+        await look('');
+        await p.ev(`(()=>{const e=document.getElementById('p-note');if(!e.offsetWidth){e.textContent='桥等大家走完这一拍才变，下一拍就能过。';e.classList.add('now')}
+          const b=document.getElementById('b-dead');b.textContent='这里走不通了，退 12 步';b.hidden=false;dispatchEvent(new Event('resize'))})()`);
+        await look('两句话都在的时候');
+        await p.ev("document.getElementById('b-dead').hidden=true;1");
+      }
+      must(!wrong.length, `${wrong.length} 处：${wrong.slice(0, 6).join('；')}`);
+    });
+test('fixed', '海报墙：点卷名翻到那一卷，每一卷都能单独连起来听', { w: 900, h: 700 }, async p => {
+  await pretend(p, VOLUMES.flatMap((_, i) => inVolume(i).slice(0, 2).map(l => l.id)));
+  await p.ev(tapOn('t-wall'));
+  await p.until(ready('wall'));
+  must((await p.ev(textOf('l-sum'))) === `6 / ${LEVELS.length}`, `上头写的是 ${await p.ev(textOf('l-sum'))}`);
+  for (const i of [2, 1, 0]) {
+    await p.ev(`document.querySelectorAll('#l-vols button')[${i}].click()`);
+    await p.sleep(700);
+    const at = await p.ev("[...document.querySelectorAll('#l-vols button')].findIndex(b=>b.getAttribute('aria-current')==='true')");
+    must(at === i, `点第 ${i + 1} 卷，亮着的是第 ${at + 1} 卷`);
+    const top = await p.ev(`document.querySelectorAll('#l-grid .vol')[${i}].getBoundingClientRect().top`);
+    must(top > 0 && top < 300, `第 ${i + 1} 卷没翻到眼前：${top}`);
+  }
+  for (const i of [0, 1, 2]) {
+    await p.sleep(350);
+    await p.ev(`document.querySelectorAll('#l-grid .vol')[${i}].querySelector('.all').click()`);
+    await p.until(ready('suite'));
+    const n = await p.ev("document.querySelectorAll('#s-hang i').length");
+    must(n === 2, `第 ${i + 1} 卷解了两关，挂出来 ${n} 张`);
+    await p.key('Escape');
+    await p.until(ready('wall'));
+  }
+  await p.sleep(400);
+  await p.click('#l-vols button:nth-child(2)');
+  await p.click('#l-back');
+  await p.until(ready('title'), 3000); // 点完卷名马上点「返回」，也得算
+});
+test('fixed', '海报墙：听完一卷回来，焦点在刚按的「连起来听」上；在卷名上连按两下回车，不会打开第一关', { w: 1280, h: 800 }, async p => {
+  await pretend(p, VOLUMES.flatMap((_, i) => inVolume(i).slice(0, 2).map(l => l.id)));
+  await p.ev(tapOn('t-wall'));
+  await p.until(ready('wall'));
+  const seen = "(()=>{const e=document.activeElement,r=e.getBoundingClientRect();return [e.textContent,r.top>=0&&r.bottom<=innerHeight]})()";
+  await p.sleep(400);
+  await p.ev("document.querySelector('#l-grid li button').click()"); // 先看过第 1 关的海报
+  await p.until(ready('win'));
+  await p.key('Escape');
+  await p.until(ready('wall'));
+  await p.sleep(400);
+  await p.ev("document.querySelectorAll('#l-vols button')[2].focus();1");
+  await p.key('Enter');
+  await p.sleep(120);
+  await p.key('Enter');
+  await p.sleep(900);
+  must((await p.ev('DW.G.mode')) === 'wall', '连按两下回车，第一关被打开了');
+  await p.ev("document.querySelectorAll('#l-grid .all')[2].focus();1");
+  await p.key('Enter');
+  await p.until(ready('suite'));
+  await p.sleep(500);
+  await p.key('Escape');
+  await p.until(ready('wall'));
+  await p.sleep(200);
+  must(String(await p.ev(seen)) === '连起来听,true', `焦点在「${await p.ev(seen)}」`);
+});
+test('fixed', '只用键盘：上下键翻得动长纸，Tab 从刚跳到的那一卷接着走，看完海报焦点还在原处', { w: 1280, h: 800 }, async p => {
+  await pretend(p, LEVELS.filter(l => !l.tape).slice(0, 70).map(l => l.id));
+  await p.ev(tapOn('t-wall'));
+  await p.until(ready('wall'));
+  const top = "document.getElementById('wall').scrollTop";
+  await p.ev(`document.getElementById('wall').scrollTop=0;1`);
+  for (let i = 0; i < 3; i++) await p.key('ArrowDown');
+  const down = await p.ev(top);
+  must(down >= 300, `墙上按三下「下」，只翻了 ${down}`);
+  await p.key('ArrowUp');
+  must((await p.ev(top)) < down, '按「上」没翻回来');
+  // 跳到第二卷，再按 Tab，不能弹回最上面
+  await p.ev("document.querySelectorAll('#l-vols button')[1].focus();1");
+  await p.key('Enter');
+  await p.sleep(800);
+  const at = await p.ev(top);
+  await p.key('Tab');
+  await p.sleep(300);
+  must(at > 500 && Math.abs((await p.ev(top)) - at) < 400, `跳到第二卷是 ${at}，按 Tab 以后 ${await p.ev(top)}`);
+  const id = await p.ev("document.activeElement.closest('.vol')===document.querySelectorAll('#l-grid .vol')[1]");
+  must(id, '焦点没跟到第二卷');
+  // 点开一张海报再回来，焦点还在那一张上
+  const name = await p.ev("document.activeElement.getAttribute('aria-label')");
+  await p.key('Enter');
+  await p.until(ready('win'));
+  await p.key('Escape');
+  await p.until(ready('wall'));
+  must((await p.ev("document.activeElement.getAttribute('aria-label')")) === name, `回来以后焦点在「${await p.ev("document.activeElement.getAttribute('aria-label')||document.activeElement.textContent")}」`);
+  // 「怎么玩」
+  await p.key('Escape');
+  await p.until(ready('title'));
+  await p.sleep(400);
+  await p.size(900, 460);
+  await p.ev(tapOn('t-help'));
+  await p.until(shown('help'), 2000);
+  await p.sleep(450);
+  for (let i = 0; i < 2; i++) await p.key('ArrowDown');
+  must((await p.ev("document.querySelector('#help .book').scrollTop")) >= 200, '「怎么玩」按「下」翻不动');
+});
+test('fixed', '头一次来就勾上「打开全部关卡」，标题上当场有海报墙，刷新还在', { fresh: true }, async p => {
+  must(!(await p.ev(shown('t-wall'))), '头一次来，标题上不该有海报墙');
+  await p.ev(tapOn('t-set'));
+  await p.until(shown('menu'), 2000);
+  await p.ev(tapOn('o-all'));
+  must(await p.ev(shown('t-wall')), '勾上了，标题上还是没有海报墙');
+  await p.ev(tapOn('o-all'));
+  must(!(await p.ev(shown('t-wall'))), '勾掉以后海报墙还摆着');
+  await p.ev(tapOn('o-all'));
+  await p.S('Page.reload');
+  await p.sleep(200);
+  await p.until(ready('title'));
+  must(await p.ev(shown('t-wall')), '刷新以后海报墙没了');
+});
+test('fixed', '一个标签页改了设置，另一页走一步不会盖回去', { path: 'src/levels.js' }, async p => {
+  await p.ev(`document.body.innerHTML='<iframe id=x src="../index.html?level=c5"></iframe><iframe id=y src="../index.html"></iframe>'`);
+  await p.until('frames[0]?.DW?.G.mode==="play"&&!frames[0].DW.G.busy&&frames[1]?.DW?.G.mode==="title"&&!frames[1].DW.G.busy');
+  await p.ev(`(()=>{const d=frames[1].document,m=d.getElementById('o-music'),a=d.getElementById('o-all');m.value=0;m.dispatchEvent(new Event('input',{bubbles:true}));a.click()})()`);
+  const saved = async () => (await p.ev('JSON.parse(localStorage.getItem("duiwei.v1")).opts')) ?? {};
+  must((await saved()).music === 0 && (await saved()).all === true, `没存下来：${q(await saved())}`);
+  await p.ev('frames[0].DW.store.keep("c5",[0]);1');
+  must((await saved()).music === 0 && (await saved()).all === true, `被另一页盖回去了：${q(await saved())}`);
+});
+// 底下那条谱带画了什么：每重画一遍，数一数虚线圈有几个、写了哪些字
+const INKED = `(()=>{const P=CanvasRenderingContext2D.prototype,d=P.setLineDash,c=P.clearRect,t=P.fillText;window.inked=[];
+  P.clearRect=function(...a){if(this.canvas.id==='strip')window.inked.push({dash:0,text:[]});return c.apply(this,a)};
+  P.setLineDash=function(l){if(this.canvas.id==='strip'&&l.length&&window.inked.length)window.inked.at(-1).dash++;return d.call(this,l)};
+  P.fillText=function(...a){if(this.canvas.id==='strip'&&window.inked.length)window.inked.at(-1).text.push(a[0]);return t.apply(this,a)}})();`;
+test('fixed', '站在休止格上：谱带不给回声留空位；撞墙也不说「回声照样会学」', { at: 'p1', before: INKED }, async p => {
+  await play(p, [2]);
+  await p.sleep(700);
+  const n = await p.ev('window.inked.at(-1).dash');
+  must(n === 1, `虚线空位该只有你自己那一个，画了 ${n} 个`);
+  await play(p, [3]);
+  await p.sleep(500);
+  must(!/照样会学/.test(await p.ev(textOf('p-note'))), `说的是「${await p.ev(textOf('p-note'))}」`);
+});
+test('fixed', '听得见的那一下撞墙，照常说「回声照样会学」', { at: 'c5', before: INKED }, async p => {
+  await play(p, [0, 0]);
+  await p.sleep(500);
+  must(/照样会学/.test(await p.ev(textOf('p-note'))), `说的是「${await p.ev(textOf('p-note'))}」`);
+  must((await p.ev('window.inked.at(-1).dash')) === 2, '两边都该有一个虚线空位');
+});
+test('fixed', '横屏手机上的终曲，「下一拍」没地方写就不写', { at: 'end', w: 844, h: 390, dpr: 2, mobile: true, before: INKED }, async p => {
+  await p.sleep(500);
+  must(!(await p.ev("window.inked.some(q=>q.text.includes('下一拍'))")), '字压在圆圈上了');
+  await p.size(390, 844);
+  await p.sleep(700);
+  must(await p.ev("window.inked.at(-1).text.includes('下一拍')"), '竖过来有地方，又不写了');
+});
+test('fixed', '连播时点一下画面先问一句，再点一下就直接印完；双击不算', { w: 390, h: 844, mobile: true }, async p => {
+  await pretend(p, inVolume(0).slice(0, 6).map(l => l.id));
+  await p.ev('DW.suite();1');
+  await p.until(`${ready('suite')}&&DW.U.clock`);
+  const coda = "!document.getElementById('s-coda').hidden";
+  const tap = async () => (await finger(p, 'touchStart', [195, 300]), await finger(p, 'touchEnd'), await p.sleep(80));
+  await tap();
+  must(/再点一下/.test(await p.ev(textOf('toast'))), `点了一下，说的是「${await p.ev(textOf('toast'))}」`);
+  await tap();
+  must(!(await p.ev(coda)), '手快点两下就把曲子按没了');
+  await p.sleep(450);
+  await tap();
+  await p.until(coda, 3000);
+  const cells = "[...document.querySelectorAll('#s-hang i')].filter(e=>e.children.length).length";
+  await p.until(`${cells}===6`, 5000);
+});
 test('fixed', '窗口拉大，海报墙按新的大小重印', { w: 700, h: 560 }, async p => {
   await pretend(p, ['c1', 'c2']);
   await p.ev(tapOn('t-wall'));
@@ -1321,6 +1652,47 @@ test('fixed', '窗口拉大，海报墙按新的大小重印', { w: 700, h: 560 
   const before = await p.ev(wide);
   await p.size(1900, 1000);
   await p.until(`${wide}>${before * 1.3}`, 5000);
+});
+test('fixed', '海报墙：窗口变窄变宽、看完海报再回来，都还停在原来那几张', { w: 1000, h: 760 }, async p => {
+  await pretend(p, LEVELS.filter(l => !l.tape).map(l => l.id));
+  await p.ev(tapOn('t-wall'));
+  await p.until(ready('wall'));
+  // 屏幕上三分之一处那一张是谁、上头标着第几卷
+  const see = () =>
+    p.ev(`(()=>{const d=document,mid=b=>{const r=b.getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-innerHeight*0.35)};
+      const b=[...d.querySelectorAll('#l-grid .ch li button')].reduce((a,b)=>mid(b)<mid(a)-1?b:a);
+      return{t:b.textContent.trim(),vol:[...d.querySelectorAll('#l-vols button')].findIndex(b=>b.getAttribute('aria-current')==='true')}})()`);
+  const where = t => p.ev(`(()=>{const r=[...document.querySelectorAll('#l-grid .ch li button')].find(b=>b.textContent.trim()===${q(t)}).getBoundingClientRect();return[r.top,r.bottom,innerHeight]})()`);
+  for (const vol of [1, 2]) {
+    await p.ev(`document.querySelectorAll('#l-vols button')[${vol}].click()`);
+    await p.sleep(900);
+    const a = await see();
+    for (const [w, h] of [[420, 760], [1000, 760]]) {
+      await p.size(w, h);
+      await p.sleep(400);
+      const [top, bottom, H] = await where(a.t);
+      must(top > 0 && bottom < H, `第 ${vol + 1} 卷翻到「${a.t}」，窗口变成 ${w} 宽以后它在 ${Math.round(top)}～${Math.round(bottom)}，看不全了`);
+      must((await see()).vol === vol, `窗口变成 ${w} 宽，卷名标成了第 ${(await see()).vol + 1} 卷`);
+    }
+    // 窗口没变，光是重排一次，正翻着的不能被拽回去
+    const pulled = await p.ev(`(async()=>{const w=document.getElementById('wall'),d=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop');let n=0;
+      Object.defineProperty(w,'scrollTop',{configurable:true,get:()=>d.get.call(w),set(v){n++;d.set.call(w,v)}});
+      dispatchEvent(new Event('resize'));await new Promise(r=>setTimeout(r,300));delete w.scrollTop;return n})()`);
+    must(!pulled, '窗口没变，重排的时候也去动了翻到哪儿');
+    // 点开屏幕最底下的一张，看的时候窗口变窄，再回墙上
+    const b = { t: await p.ev("[...document.querySelectorAll('#l-grid .ch li button')].filter(b=>b.getBoundingClientRect().bottom<innerHeight).at(-1).textContent.trim()") };
+    await p.ev(`[...document.querySelectorAll('#l-grid .ch li button')].find(b=>b.textContent.trim()===${q(b.t)}).click()`);
+    await p.until(ready('win'));
+    await p.size(420, 760);
+    await p.sleep(300);
+    await p.ev(tapOn('w-wall'));
+    await p.until(ready('wall'));
+    await p.sleep(300);
+    const [top, bottom, H] = await where(b.t);
+    must(bottom > 0 && top < H, `看完「${b.t}」回来，它在 ${Math.round(top)}，看不见了`);
+    await p.size(1000, 760);
+    await p.sleep(300);
+  }
 });
 test('fixed', '显卡重置以后海报也重印', { at: 1 }, async p => {
   const lose = async what => {
@@ -1612,6 +1984,7 @@ async function look(p, where, tall = false) {
   const bad = await p.ev(`(${LAYOUT})(${tall})`);
   must(!bad, `${where}：${bad}`);
 }
+const LONGEST = LEVELS.reduce((a, l) => (ruleOf(l).length > ruleOf(a).length ? l : a)).id;
 for (const [w, h, mobile] of [
   [1280, 800],
   [1920, 1080],
@@ -1636,6 +2009,13 @@ for (const [w, h, mobile] of [
     await p.ev('DW.open(DW.LEVELS[1]);1');
     await p.until(ready('card'));
     await look(p, '章名');
+    for (const id of ['p1', 'l1', 'z1']) {
+      await p.ev(`DW.open(DW.LEVELS.find(l=>l.id===${q(id)}),{card:true,first:[]});1`);
+      await p.until(`${ready('card')}&&document.querySelector('#c-tile canvas')`);
+      await look(p, `${id} 的章名和小图`);
+      const r = await p.ev("(()=>{const a=document.querySelector('#c-tile canvas').getBoundingClientRect(),b=document.getElementById('c-line').getBoundingClientRect(),c=document.getElementById('c-foot').getBoundingClientRect();const hit=(p,q)=>p.left<q.right&&q.left<p.right&&p.top<q.bottom&&q.top<p.bottom;return [a.width>20&&a.left>=0&&a.top>=0&&a.right<=innerWidth&&a.bottom<=innerHeight,hit(a,b),hit(a,c)].join()})()");
+      must(r === 'true,false,false', `${id} 的章名卡上，小图露全了、压着字、压着「点一下」：${r}`);
+    }
   });
   test('layout', `${w}×${h} 关卡、设置、过关`, { at: 1, ...size }, async p => {
     await look(p, '关卡');
@@ -1649,7 +2029,7 @@ for (const [w, h, mobile] of [
     await p.sleep(1200);
     await look(p, '过关页', true);
   });
-  test('layout', `${w}×${h} 规则最长的一关、提示、整首曲子`, { at: 'f6', ...size }, async p => {
+  test('layout', `${w}×${h} 规则最长的一关、提示、整首曲子`, { at: LONGEST, ...size }, async p => {
     await look(p, '关卡');
     await p.key('h');
     await p.until(shown('hint'), 1500);
@@ -1710,7 +2090,7 @@ for (const [w, h, mobile] of [
 ])
   for (const [what, some] of [
     ['头两张练习和「怎么玩」', LESSONS.slice(0, 2)],
-    ['后三张练习', LESSONS.slice(2)],
+    ...[2, 5, 8, 11, 14].map(i => [`第 ${i + 1} 到 ${Math.min(i + 3, LESSONS.length)} 张练习`, LESSONS.slice(i, i + 3)]),
   ])
     test('layout', `${w}×${h} ${what}`, { at: 1, w, h, dpr: mobile ? 2 : 1, mobile }, async p => {
       for (const l of some) {
@@ -1760,7 +2140,7 @@ const linesOf = id => {
   walk(initial(C), null);
   return [...said]
     .filter(Boolean)
-    .map(t => (id === 'c1' && t.startsWith('让') ? '往哪滑就往哪走，回声下一拍照着走。' : '') + t);
+    .map(t => (id === 'c1' && t.startsWith('让') ? '照方框里的箭头按方向键，回声下一拍照着走。' : '') + t);
 };
 const COVER = text => {
   const e = document.getElementById('p-note');
@@ -1804,7 +2184,8 @@ for (const [w, h, mobile] of [
       await p.ev(`DW.G.mode='x';DW.show(${q(id)});1`);
       await p.until(inLesson(id));
       await p.sleep(500); // 等牌子挂出来
-      for (const text of [...linesOf(id), ...Object.values(TIPS).map(t => `${t}|接着按`)]) {
+      const start = linesOf(id).filter(t => id === 'c1' && t.startsWith('照方框里的箭头按方向键'));
+      for (const text of [...linesOf(id), ...start.map(t => `${t}|试试按`), ...Object.values(TIPS).map(t => `${t}|接着按`)]) {
         const bad = await p.ev(`(${COVER})(${q(text)})`);
         must(!bad, `${id}「${text}」${bad}`);
       }

@@ -1,11 +1,11 @@
-// 练习：最短的走法就是教的那条；怎么乱走都走不进死路；教的每一步都有话说。
+// 练习：最短的走法就是教的那条；怎么乱走都走不进死路，走得进的都叫人从头来；教的每一步都有话说。
 // 练习和头三关里说的话：把到得了的每个局面都念一遍，句子里说的事得真是那样。
 // node test/lessons.test.mjs
 import { compile, initial, step, won, key, pressed, open, heard } from '../src/core.js';
 import { solve } from '../src/solve.js';
 import { LESSONS } from '../src/lessons.js';
 import { LEVELS } from '../src/levels.js';
-import { GUIDED, guide, route, arrows, fits, lesson } from '../src/guide.js';
+import { GUIDED, guide, route, arrows, fits, lesson, AGAIN } from '../src/guide.js';
 
 let bad = 0;
 const must = (good, why) => {
@@ -58,7 +58,7 @@ for (const q of LESSONS) {
       }
     }
   }
-  must(!dead, `${q.id} 有 ${dead} 个局面走不通了`);
+  must(!dead === !q.stuck, `${q.id} 有 ${dead} 个局面走不通，${q.stuck ? '却' : '没'}写着走不通说什么`);
   console.log(`${q.id}  ${q.name}  ${taught.length} 步，${seen.size} 个局面`);
 }
 // ---------- 说的话对不对得上 ----------
@@ -137,7 +137,7 @@ const left = (C, S) => (won(C, S) ? 0 : solve(C, S).len);
 const look = (id, C, q) => {
   const [p, at] = q.S.pos;
   const press = pressed(C, q.S.pos);
-  const d = heard(C.voices[0], q.S.t, q.S.hist);
+  const d = heard(C.voices[0], q.S.t, q.S.ear);
   const to = d < 0 ? at : C.next[d][at];
   return {
     ...q,
@@ -147,7 +147,7 @@ const look = (id, C, q) => {
     was: q.before?.pos ?? C.start,
     me: p === C.mark[0],
     it: at === C.mark[1],
-    goes: d >= 0 && open(C, to, press, q.S.pos) ? to : at,
+    goes: d >= 0 && open(C, to, q.S) ? to : at,
     way: arrows(id, C, q.S),
   };
 };
@@ -195,6 +195,10 @@ for (const L of LESSONS) {
   for (const q of everywhere(C)) {
     const [text, next] = lesson(L, C, q.S, q.bump);
     if (C.voices.length === 1) check(L.id, C, q, text);
+    if (left(C, q.S) < 0) {
+      must(text === L.stuck && next === AGAIN, `${L.id} 走 ${q.by}：走不通了，该叫人从头来`);
+      continue;
+    }
     // 照着它指的键一直按，一步也不绕
     must(left(C, step(C, q.S, next).S) === left(C, q.S) - 1, `${L.id} 走 ${q.by || '开头'}：叫人按的那个键绕远了`);
   }

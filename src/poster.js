@@ -16,7 +16,7 @@ export function plate(w, h) {
 }
 
 // ---------- 背景 ----------
-// 底色。f 满版的底；s 三组形状各用什么墨；o 前两组重叠处；no 号码；cast 影子；side 砖的侧面；line 断桥的虚线；fg 字色；key 页面底色取哪块版。
+// 底色。f 满版的底；s 三组形状各用什么墨；o 前两组重叠处；no 号码；cast 影子；side 砖的侧面；line 断桥的虚线；key 页面底色取哪块版。
 // 号码和底色只差一块版：两块版一错开，差两块的字边会糊
 export const FIELDS = {
   paper: {
@@ -27,7 +27,6 @@ export const FIELDS = {
       [0, 0, 1],
     ],
     o: [1, 0.45, 0],
-    fg: 'ink',
     key: 'paper',
   },
   blue: {
@@ -42,7 +41,6 @@ export const FIELDS = {
     cast: [0.75, 0, 0],
     side: [0.92, 0.92, 0, 0.5],
     line: [0, 0, 0],
-    fg: 'paper',
     key: 'b',
   },
   red: {
@@ -57,7 +55,6 @@ export const FIELDS = {
     cast: [0, 0.72, 0],
     side: [0.92, 0.92, 0, 0.5],
     line: [0, 0, 0],
-    fg: 'ink',
     key: 'a',
   },
   dark: {
@@ -73,7 +70,6 @@ export const FIELDS = {
     cast: [0, 0, 0],
     side: [0.62, 0.3, 0, 0.8],
     line: [0, 0, 0],
-    fg: 'paper',
     key: 'ink',
   },
   yellow: {
@@ -88,7 +84,6 @@ export const FIELDS = {
     cast: [0.25, 0.62, 0],
     side: [0.95, 0.95, 0, 0.5],
     line: [1, 1, 1],
-    fg: 'ink',
     key: 'c',
   },
   night: {
@@ -100,11 +95,10 @@ export const FIELDS = {
     ],
     o: [0.5, 0.5, 0],
     no: [0, 0, 1],
-    fg: 'ink',
     key: 'paper',
   },
 };
-// 八张模板，形状直接从读法来：追赶、对折、合页、三次进门。单位 1 = 短边的 1%，原点 = 棋盘中心
+// 每章两张模板，形状直接从读法来：追赶、对折、合页、三次进门……单位 1 = 短边的 1%，原点 = 棋盘中心
 const disc = (p, a, b, r) => {
   p.moveTo(a + r, b);
   p.arc(a, b, r, 0, TAU);
@@ -159,7 +153,7 @@ const TEMPLATES = {
   canon: [
     (n, a, b) => {
       disc(a, 0, 12, 48);
-      for (let i = 1; i <= n; i++) band(b, 18 * i, 12 - 13 * i, 44, 8);
+      for (let i = 1; i <= n; i++) band(b, 18 * i, 12 - 13 * i, 43.6, 8);
     }, // 追圆：晚几拍就有几圈
     (n, a, b) =>
       ARCHES.forEach(([r, w]) => {
@@ -182,8 +176,8 @@ const TEMPLATES = {
   crab: [
     (n, a, b) => {
       for (let i = 0; i < n; i++) {
-        band(a, 12.5, 2, 22 + 14 * i, 3 + 3 * i, S, N);
-        band(b, 15.5, 2, 22 + 14 * i, 3 + 3 * (n - 1 - i), -S, S);
+        band(a, 12.7, 2, 22 + 14 * i, 3 + 3 * i, S, N);
+        band(b, 15.3, 2, 22 + 14 * i, 3 + 3 * (n - 1 - i), -S, S);
       }
     }, // 合页：一小节几步就有几道
     (n, a, b) => {
@@ -193,7 +187,7 @@ const TEMPLATES = {
   ],
   fugue: [
     (n, a, b, c) => {
-      disc(a, -8, 20, 34);
+      disc(a, -8, 20, 33.2);
       band(b, 12, 0, 52.5, 5);
       disc(c, 22, -12, 42);
     }, // 三个圆
@@ -204,7 +198,156 @@ const TEMPLATES = {
     }, // 三次进门
   ],
 };
-TEMPLATES.coda = TEMPLATES.canon;
+// 第二卷、第三卷
+const spin = (q, [x, y]) => [[x, y], [-y, x], [-x, -y], [y, -x]][q]; // 顺时针转 q 个直角
+const ARROW = [[-62, -36], [4, -36], [4, -50], [50, -20], [4, 10], [4, -4], [-62, -4]];
+const TICK = [[-52, -46], [-26, -46], [6, 0], [-26, 46], [-52, 46], [-20, 0]]; // 一个大于号
+const slide = (pts, dx) => pts.map(([x, y]) => [x + dx, y]);
+const stairs = (p, n, side) => {
+  // 一段楼梯，n 级。side = -1 从左下往上走，1 从右下往上走
+  const w = 100 / n;
+  const h = 84 / n;
+  const q = [[side * 50, 60]];
+  for (let i = 0; i < n; i++) q.push([side * (50 - i * w), 42 - (i + 1) * h], [side * (50 - (i + 1) * w), 42 - (i + 1) * h]);
+  poly(p, ...q, [-side * 50, 60]);
+};
+const wave = (p, x, y, r, w, n, up) => {
+  // 一串上下交替的半圈，连成一道波浪
+  for (let i = 0; i < n; i++) (i + up) % 2 ? band(p, x + 2 * r * i, y, r, w, W, TAU) : band(p, x + 2 * r * i, y, r, w, E, W);
+};
+Object.assign(TEMPLATES, {
+  contra: [
+    (n, a, b) => {
+      poly(a, ...ARROW);
+      poly(b, ...ARROW.map(q => spin(2, q)));
+    }, // 两支箭，对着开
+    (n, a, b) => {
+      disc2(a, -15, 0, 44, W, TAU);
+      disc2(b, 15, 0, 44, E, W);
+    }, // 切开的圆，各往一头
+  ],
+  turn: [
+    (n, a, b) => {
+      [0, 1, 2, 3].forEach(q => {
+        const [x, y] = spin(q, [27, 0]);
+        const s = (q * TAU) / 4;
+        disc2(q % 2 ? b : a, x, y, 27, s, s + W);
+      });
+    }, // 风车：四片叶子，每片都是前一片转了四分之一圈
+    (n, a, b) => {
+      for (let i = 0; i < 3; i++) {
+        band(a, 34, 34, 28 + 17 * i, 9, W, N);
+        band(b, -34, 34, 28 + 17 * i, 9, N, TAU);
+      }
+    }, // 两个拐弯
+  ],
+  slow: [
+    (n, a, b) => {
+      for (let i = 0; i < 6; i++) a.rect(-57 + 20 * i, -48, 10, 46);
+      for (let i = 0; i < 3; i++) b.rect(-57 + 40 * i, 2, 20, 46);
+    }, // 上面六条，下面三条，一样长
+    (n, a, b) => {
+      for (let i = 0; i < 4; i++) disc(a, -45 + 30 * i, -25, 14);
+      for (let i = 0; i < 2; i++) disc(b, -30 + 60 * i, 20, 29);
+    }, // 四个小的，两个大的
+  ],
+  quick: [
+    (n, a, b) => {
+      poly(a, ...slide(TICK, -14));
+      poly(b, ...slide(TICK, 16));
+      poly(b, ...slide(TICK, 46));
+    }, // 一个箭头追两个
+    (n, a, b) => {
+      stairs(a, 6, -1);
+      stairs(b, 3, 1);
+    }, // 你一级一级，它两级两级
+  ],
+  ground: [
+    (n, a, b) => {
+      disc(a, 0, -22, 34);
+      const r = 62 / n;
+      for (let i = 0; i < n; i++) disc2(b, -62 + r * (2 * i + 1), 44, r, W, TAU);
+      b.rect(-62, 44, 124, 9);
+    }, // 上头是你，底下一排拱，几步就几个
+    (n, a, b) => {
+      disc(a, 0, 0, 27);
+      const t = TAU / n;
+      for (let i = 0; i < n; i++) band(b, 0, 0, 45, 15, N + i * t + 0.09, N + (i + 1) * t - 0.09);
+    }, // 一圈几段，走完又从头
+  ],
+  rest: [
+    (n, a, b) => {
+      a.rect(-32, -36, 64, 34);
+      b.rect(-64, 2, 128, 10);
+    }, // 一个大大的二分休止
+    (n, a, b) => {
+      for (let i = 0; i < 5; i++) if (i !== 2) a.rect(-57 + 25 * i, -46, 14, 60);
+      for (let i = 0; i < 5; i++) if (i !== 2) b.rect(-49 + 25 * i, -14, 14, 60);
+    }, // 五拍里空了一拍
+  ],
+  beat: [
+    (n, a, b) => {
+      disc(a, 0, 0, 14.6);
+      band(b, 0, 0, 27, 3);
+      band(b, 0, 0, 37, 3);
+      band(b, 0, 0, 52, 13);
+    }, // 弱、弱、强
+    (n, a, b) => {
+      poly(a, [-17, -52], [17, -52], [36, 48], [-36, 48]);
+      poly(b, [-3, 34], [3, 34], [51, -42], [40, -49]);
+      disc(b, 32, -21, 11);
+    }, // 节拍器
+  ],
+  glide: [
+    (n, a, b) => {
+      wave(a, -42, -18, 21, 14, 3, 1);
+      wave(b, -42, 18, 21, 14, 3, 1);
+    }, // 两道波浪
+    (n, a, b) => {
+      poly(a, [-64, 26], [30, -52], [54, -52], [-40, 26]);
+      poly(b, [-40, 52], [54, -26], [78, -26], [-16, 52]);
+    }, // 一路滑上去
+  ],
+  bow: [
+    (n, a, b) => {
+      poly(a, [-54, -36], [-38, -36], [-23, 16], [-8, -36], [8, -36], [-15, 46], [-31, 46]);
+      poly(b, [-2, -30], [58, -30], [58, 46], [44, 46], [44, -6], [12, -6], [12, 46], [-2, 46]);
+    }, // 上弓和下弓
+    (n, a, b) => {
+      poly(a, [-62, -23], [60, -48], [60, 2]);
+      poly(b, [62, 23], [-60, -2], [-60, 48]);
+    }, // 渐强、渐弱
+  ],
+  segno: [
+    (n, a, b) => {
+      band(a, -29, -20, 24, 10);
+      disc(a, 29, 20, 12);
+      disc(b, -29, -20, 12);
+      band(b, 29, 20, 24, 10);
+    }, // 这里就是那里
+    (n, a, b) => {
+      for (const [p, s] of [[a, -1], [b, 1]]) {
+        p.rect(s * 52 - 7, -46, 14, 92);
+        p.rect(s * 36 - 2.5, -46, 5, 92);
+        disc(p, s * 20, -14, 6.8);
+        disc(p, s * 20, 14, 6.8);
+      }
+    }, // 反复记号
+  ],
+  double: [
+    (n, a, b) => {
+      band(a, -20, -8, 34, 13);
+      band(b, 20, 8, 34, 13);
+    }, // 两个套着的环
+    (n, a, b) => {
+      poly(a, [-58, -46], [-34, -46], [58, 46], [34, 46]);
+      poly(b, [58, -46], [34, -46], [-58, 46], [-34, 46]);
+    }, // 你到它那头，它到你那头
+  ],
+});
+Object.assign(TEMPLATES, { coda: TEMPLATES.canon, coda2: TEMPLATES.quick, coda3: TEMPLATES.fugue });
+// 哪些章用三块版
+export const TRIO = ch => ch === 'fugue' || ch === 'coda3';
 function disc2(p, a, b, r, s, e) {
   p.moveTo(a + r * Math.cos(s), b + r * Math.sin(s));
   p.arc(a, b, r, s, e);
@@ -214,7 +357,7 @@ function disc2(p, a, b, r, s, e) {
 function art(x, { ch, alt = 0, n = 2, field = 'paper', cx, cy, unit, aside = null }) {
   const F = FIELDS[field];
   const P = [new Path2D(), new Path2D(), new Path2D()];
-  const three = ch === 'fugue';
+  const three = TRIO(ch);
   TEMPLATES[ch][alt % 2](n, ...P);
   x.save();
   x.globalCompositeOperation = 'source-over';
@@ -336,15 +479,17 @@ export function sheet(w, p, bare = false) {
     x.moveTo(...at(C.start[v]));
     for (const b of beats) {
       const a = b.act[v];
-      if (a.d >= 0 && !a.bump) x.lineTo(...at(a.to));
+      for (const i of a.way.slice(1)) x.lineTo(...at(i));
+      if (a.to !== a.way.at(-1)) x.moveTo(...at(a.to)); // 从记号跳过去、两人对调：笔提起来，到那头再落下
     }
     x.stroke();
     for (const b of beats) {
       const a = b.act[v];
       if (a.d < 0 || !a.bump) continue;
-      const [X, Y] = at(a.to);
+      const i = a.way.at(-1);
+      const [X, Y] = at(i);
       const [dx, dy] = dirOf[a.d];
-      const e = a.to === C.mark[v] ? Math.max(s * 0.36, r + s * 0.07) : s * 0.36; // 在终点上撞的，横杠画到圈外面
+      const e = i === C.mark[v] ? Math.max(s * 0.36, r + s * 0.07) : s * 0.36; // 在终点上撞的，横杠画到圈外面
       const h = wd / 2 + s * 0.11; // 横杠两头都要露出来，不能被粗线吞掉
       x.lineWidth = wd;
       x.beginPath();
@@ -363,7 +508,7 @@ export function sheet(w, p, bare = false) {
   }
   notation(x, p, INK, K);
   // 号码、标题、色标
-  numeral(x, String(p.no).padStart(2, '0'), 5, 5, 22, ink(1, 1));
+  numeral(x, String(p.no).padStart(2, '0'), 5, 5, p.no > 99 ? 18 : 22, ink(1, 1));
   solid();
   if (bare) return c; // 海报墙上的小图：这块地方留给关卡名
   lettering(x, 5, 122.4, 7.4, INK[0], INK[1]);
@@ -490,11 +635,11 @@ export const beatAt = (t, T) => (7 + (86 * (t + 0.5)) / T) / 100;
 // 章的封面：一个大号码，每块版各印一遍。解开的关越多，几块版靠得越近；全解开，正好咬合
 export function coverSheet(w, no, done, three) {
   const [c, x] = plate(w, Math.round(w * 1.4));
-  const h = 102;
+  const h = no > 9 ? 64 : 102;
   const d = (1 - done) * 7.5;
   x.scale(w / 100, w / 100);
   const X = (100 - numeralWidth(String(no), h)) / 2;
-  const put = (I, a, b) => numeral(x, String(no), X + a * d, 11 + b * d, h, I);
+  const put = (I, a, b) => numeral(x, String(no), X + a * d, (no > 9 ? 30 : 11) + b * d, h, I);
   put(ink(1), 0.62, -0.5);
   put(ink(0, 1), -0.62, 0.5);
   if (three) put(ink(0, 0, 1), -0.9, -0.75);
@@ -520,6 +665,6 @@ export function blankSheet(w, no, open) {
     x.lineTo(a, b + v);
     x.stroke();
   }
-  if (open) numeral(x, String(no).padStart(2, '0'), 9, 9, 30, ink(0, 1));
+  if (open) numeral(x, String(no).padStart(2, '0'), 9, 9, no > 99 ? 25 : 30, ink(0, 1));
   return c;
 }

@@ -28,6 +28,16 @@ const NAME = L.ch === 'coda' ? ['你', '从前的你'] : L.echo.length > 1 ? ['�
 const BIG = ['Y', 'E', 'F'];
 const SMALL = ['y', 'e', 'f'];
 const WAY = '上右下左';
+// 这一关用到的记号，用玩家看得到的话说清楚
+const SIGNS = [
+  [/[oepqr]/, '桥会自己通、自己断'],
+  [/_/, '[z] 休止格：站在上面按的键，回声听不见'],
+  [/~/, '[~] 滑音格：停不住，一直滑出去'],
+  [/[\^>v<]/, '[^>v<] 弓法格：逆着箭头的那一步走不通'],
+  [/@/, '[@] 记号格：踩上一个，就到另一个那里'],
+  [/x/, '[x] 换位格：踩上去，两人当场对调'],
+];
+const EXTRA = SIGNS.filter(([r]) => r.test(L.grid.join(''))).map(q => '  ' + q[1]).join('');
 const keys = [...text.toUpperCase()].map(c => 'URDL'.indexOf(c)).filter(k => k >= 0);
 const note = data => {
   if (flag('log')) appendFileSync(flag('log'), JSON.stringify({ id, ...data }) + '\n');
@@ -38,7 +48,8 @@ function board(S) {
   const cell = (x, y) => {
     const i = C.id[y * C.w + x];
     if (i < 0) return '      ';
-    const kind = C.pedal[i] ? '_' : C.bridge[i] ? (open(C, i, press, S.pos) ? '=' : '#') : '.';
+    const c = C.cells[i].c;
+    const kind = C.pedal[i] ? '_' : C.bridge[i] || C.gate[i] ? (open(C, i, S) ? '=' : '#') : c === '_' ? 'z' : c;
     const who = BIG.filter((_, v) => S.pos[v] === i).join('') + SMALL.filter((_, v) => C.mark[v] === i).join('');
     return `[${kind}${who.padEnd(3)}]`;
   };
@@ -51,7 +62,7 @@ const ahead = S =>
       const until = f.kind === 'tape' ? f.keys.length : S.t + f.delay;
       const steps = [];
       for (let t = S.t; t < until; t++) {
-        const d = heard(f, t, S.hist);
+        const d = heard(f, t, S.ear);
         steps.push(d >= 0 ? WAY[d] : readIndex(f, t) < 0 ? '停' : '？'); // ？= 要看你接下来怎么按
       }
       return `${NAME[k + 1]}接下来 ${steps.join('、') || '停'}`;
@@ -64,7 +75,7 @@ if (flag('hint')) {
 } else if (!keys.length) {
   const marks = NAME.map((n, v) => `${BIG[v]} = ${n}，要站到 ${SMALL[v]}`).join('；');
   console.log(
-    `「${L.name}」 ${L.rule ?? ''}\n${marks}\n格子：[.] 空地  [_] 踏板  [=] 通着的桥  [#] 断着的桥  没有方括号的地方不是地，走不过去\n${board(initial(C))}\n${ahead(initial(C))}`,
+    `「${L.name}」 ${L.rule ?? ''}\n${marks}\n格子：[.] 空地  [_] 踏板  [=] 通着的桥  [#] 断着的桥${EXTRA}  没有方括号的地方不是地，走不过去\n${board(initial(C))}\n${ahead(initial(C))}`,
   );
   if ([...C.bridge].some(b => b >= 16)) console.log('这一关有双线框的桥：没人踩踏板时通，有人踩着就断。');
 } else {

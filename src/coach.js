@@ -1,11 +1,11 @@
 // 教练：头三关走一步说一句；第一次遇到某件事时说一句；走进死路太久时提醒；按 H 时由浅到深给提示。
-import { initial, step, pressed, open } from './core.js';
+import { initial, step, pressed, open, readAt } from './core.js';
 import { ask, keyBeat, why, rescue } from './hint.js';
 import { guide, arrows, stray, fits, TIPS } from './guide.js';
 import { cap } from './rows.js';
 import { G, go, $, button, sleep, say, touch, hand, early } from './state.js';
 import { store } from './store.js';
-import { LEVELS, nextAfter, levelOf, noteOf, led } from './course.js';
+import { LEVELS, nextAfter, levelOf, noteOf, led, solved } from './course.js';
 import { frameBoard } from './view.js';
 
 const rank = () => LEVELS.indexOf(levelOf(G.L.id)); // 第几关，从 0 数；练习是 -1
@@ -47,17 +47,18 @@ function mark() {
 const before = () => (G.stack.length ? (G.stack.at(-2)?.S ?? initial(G.C)) : null);
 const guided = () => guide(G.L.id, G.C, G.S, before());
 export const off = () => led(G.L) && !!stray(G.C, G.S, before()); // 刚按错了一下，把回声带远了
-// 平时留在那儿的话。头三关每走一步都照着局面换一句；第一关开头连怎么走一起说，跳过练习的人也接得上
+// 头三关每走一步都照着局面换一句；第一关开头连怎么走一起说，跳过练习的人也接得上
+const advice = () =>
+  (rank() || G.S.t ? '' : `照方框里的箭头${touch() ? '滑' : '按方向键'}，回声下一拍照着走。`) + guided();
+// 平时留在那儿的话
 export function rest() {
-  const { S, L } = G;
+  const { L } = G;
   if (L.for) {
     note('', false); // 练习的话写在底下那条纸上
     return;
   }
-  const how = rank() || S.t ? '' : `${touch() ? '往哪滑就往哪走' : '用方向键走'}，回声下一拍照着走。`;
-  const text = led(L) ? how + guided() : noteOf(L);
   heldTo = 0;
-  note(text, led(L) || !!L.note, '');
+  note(led(L) ? advice() : noteOf(L), led(L) || !!L.note, '');
   linger();
 }
 // 头几关过关时说一声：凭什么过的，接下来放的是什么
@@ -95,7 +96,7 @@ function linger() {
       bare(() => {
         const [d, ...more] = ask(G.C, G.S).path;
         if (!more.length) return; // 只差最后一步，留给他自己想
-        note('', true, '试试按', d);
+        note(advice(), true, '试试按', d);
       }),
     );
   if (n === 1 && !G.log.bumps) nudgeT = idle(12000, () => tip('wall'));
@@ -139,6 +140,7 @@ export function watch(before, moves) {
     const door = me.bump ? C.next[me.d][me.from] : -1; // 你撞的要是一座桥，而它这一拍刚好通了
     const mine = q => q.d >= 0 && G.stack[q.src]?.b.act[0].bump; // 它这一步，走的是你撞墙的那一下
     const n = rank();
+    const heeded = S.ear.at(-1) >= 0 && C.voices.some(f => readAt(f, S.t - 1) >= 0); // 刚按的这一下，真有回声会学
     const { log } = G;
     log.steps++;
     if (me.bump) log.bumps++;
@@ -147,14 +149,15 @@ export function watch(before, moves) {
       tip(
         moves.some((q, v) => v && mine(q) && !q.bump) && 'knock',
         n === 1 && moves.some((q, v) => v && mine(q) && q.bump) && 'both',
-        door >= 0 && !open(C, door, a, before.pos) && open(C, door, b, S.pos) && 'late',
-        n && me.bump && 'bump',
+        door >= 0 && !open(C, door, before) && open(C, door, S) && 'late',
+        n && me.bump && heeded && 'bump',
         n === 1 && log.steps >= 4 && !log.bumps && 'wall',
         n > 2 && S.pos.some((p, v) => v && C.bridge[p] && C.bridge[p] < 16 && !(b & C.bridge[p])) && 'stay',
         n < 3 && log.steps >= 40 && 'stuck',
       );
   }
-  if (!told && rank() < 3 && (lost || performance.now() > heldTo)) rest();
+  const read = performance.now() > heldTo; // 插进来的话已经摆够久了
+  if (!told && (rank() < 3 ? lost || read : heldTo && read)) rest();
   else {
     mark(); // 话还留着，键得换成眼前该按的
     linger();
@@ -290,8 +293,9 @@ async function demo(path) {
     scene.set(S, r.act, now);
     G.stepAt = now;
     go.queue();
+    go.count();
     go.sound(r.act);
-    await sleep(600);
+    await sleep(700);
     if (run !== G.run) return;
     if (!G.demo) break; // 看够了，按任何键都能停
   }
@@ -302,11 +306,14 @@ async function demo(path) {
   scene.set(home);
   G.stepAt = -1e9;
   go.queue();
+  go.count();
   G.busy = G.demo = false;
   rest();
-  const other = nextAfter(levelOf(G.L.id)); // 看完还是不想碰这一关，就先放着
+  const l = levelOf(G.L.id);
+  const other = nextAfter(l, solved(l)); // 看完还是不想碰这一关，就先放着
+  G.plan = [...home.hist, ...path];
   box(
-    '轮到你了。',
+    '轮到你了。刚才的走法，淡淡地写在底下的谱上。',
     button('再看一遍', () => demo(path)),
     ...(other ? [button('先去下一关', () => go.open(other))] : []),
   );

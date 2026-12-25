@@ -66,13 +66,14 @@ export function analyse(C, path) {
 // 去掉某种东西以后还能不能过、变没变：用来判断每个元件是不是真的必要
 export function necessity(L, base, opt) {
   const out = {};
-  const letters = new Set(L.grid.join('').match(/[A-D1-4]/g) ?? []);
+  const letters = new Set(L.grid.join('').match(/[A-D1-4oepqr~^>v<x_@]/g) ?? []);
+  const len = grid => {
+    const C = compile({ ...L, grid });
+    return solve(C, initial(C), opt).len;
+  };
   for (const ch of letters) {
-    const flat = L.grid.map(r => r.replaceAll(ch, '.'));
-    const gone = L.grid.map(r => r.replaceAll(ch, ' '));
-    const a = compile({ ...L, grid: flat });
-    const b = compile({ ...L, grid: gone });
-    out[ch] = { asFloor: solve(a, initial(a), opt).len, asVoid: solve(b, initial(b), opt).len, base };
+    const under = [...L.start, ...L.mark].some(([x, y]) => L.grid[y][x] === ch); // 起点、靶子就在它上面，挖不掉
+    out[ch] = { asFloor: len(L.grid.map(r => r.replaceAll(ch, '.'))), asVoid: under ? -1 : len(L.grid.map(r => r.replaceAll(ch, ' '))), base };
   }
   return out;
 }

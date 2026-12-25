@@ -3,22 +3,29 @@
 import { initial, trace } from './core.js';
 import { compose } from './music.js';
 import { lap, passes, partsOf } from './audio.js';
-import { LOOKS } from './looks.js';
-import { G, go, $, clamp, sleep, motion, savePicture, download, toast, say, toBoard } from './state.js';
+import { G, go, $, clamp, sleep, motion, toast, say, toBoard, thump } from './state.js';
+import { roll } from './host.js';
+import { FINE, savePicture, saveWave } from './files.js';
 import { store } from './store.js';
-import { LEVELS, nextAfter, encoreOf, two, parOf, solved } from './course.js';
+import { LEVELS, CHAPTERS, nextAfter, encoreOf, isCoda, isExtra, numberOf, two, parOf, solved, modeOf } from './course.js';
 import { audio, newSheet, show, paintBack, hooks } from './view.js';
 import { beatAt } from './poster.js';
-import { pieceOf, print, modeOf, fieldOf } from './piece.js';
+import { pieceOf, print, fieldOf, legs } from './piece.js';
 import { forget, caption } from './coach.js';
 
 let shown = null; // 海报页上正摆着的那一张。gallery = 从海报墙点进来看的，不是刚过关
-const onward = l => (l.ch === 'coda' ? null : nextAfter(l)); // 终曲之后不是下一关，是把整套连起来听
+let rerun = false; // 刚过的这一关，早就解开过
+const onward = l => (isCoda(l.ch) ? null : nextAfter(l, rerun)); // 终曲之后不是下一关，是把这一卷连起来听
+// 去的不是挨着的那一关，就把号码写出来。中间只隔着一关加演的，也算挨着
+const nameOf = (l, nx) => {
+  const n = numberOf(nx) - numberOf(l);
+  return n === 1 || (n === 2 && isExtra(LEVELS[numberOf(l)])) ? '下一关' : `去第 ${numberOf(nx)} 关`;
+};
 const here = () => LEVELS.find(l => l.id === G.L.id);
 function log(path) {
   // 这一局留在纸上的痕迹：试过又退掉的路，和想得最久的那一步
   const end = new Set();
-  trace(G.C, path).forEach(b => b.act.forEach((a, v) => end.add(v * 1e4 + a.from * 100 + a.to)));
+  trace(G.C, path).forEach(b => b.act.forEach((a, v) => legs(a, v).forEach(e => end.add(e))));
   let t = 0;
   let ms = 0;
   G.stack.forEach((q, i) => {
@@ -32,7 +39,7 @@ function log(path) {
       e => !end.has(e) && !end.has(Math.floor(e / 1e4) * 1e4 + (e % 100) * 100 + Math.floor((e % 1e4) / 100)),
     ),
     pause: ms > 3000 ? [t, Math.min(3600, Math.round(ms / 1000))] : null,
-    ...(G.L.tape && { tape: G.L.echo[0].keys }),
+    ...(G.L.tape && { tape: G.L.echo.find(f => f.keys).keys }),
   };
 }
 let skipped = false; // 过关后不想听，直接要海报
@@ -51,8 +58,10 @@ export async function win() {
   G.wonAt = performance.now();
   skipped = false;
   G.pending.length = 0;
+  thump('heavy');
   scene.queue = scene.trail = []; // 过关了，不再指下一步
   forget();
+  rerun = solved(l);
   store.solve(l.id, path, log(path));
   const novice = LEVELS.filter(solved).length <= 3;
   if (novice) caption('你们俩同时站上了靶子：过关！');
@@ -64,7 +73,7 @@ export async function win() {
   toBoard();
   const nx = onward(l);
   const b = $('b-next');
-  b.textContent = nx ? '下一关' : '海报';
+  b.textContent = nx ? nameOf(l, nx) : '海报';
   b.hidden = false;
   say('对上了，过关。');
   await sleep(110);
@@ -127,9 +136,9 @@ export function perform(score, beats) {
       if (p !== pass) fresh(p);
       while (at < Math.min(k, beats.length - 1)) {
         const q = beats[++at];
-        scene.set(q.after, q.act, now, Math.min(170, b * 800));
+        scene.set(q.after, q.act, now, Math.min(170, b * 800), b * 960);
         q.act.forEach((a, v) => {
-          if (a.d >= 0 && !a.bump) scene.paths[v].push([a.from, a.to, now]);
+          for (let i = 1; i < a.way.length; i++) scene.paths[v].push([a.way[i - 1], a.way[i], now + (i - 1) * 60]); // 跳过去的那一段不画线
         });
         G.dirty = 3;
       }
@@ -149,7 +158,7 @@ export async function poster(l, gallery = false) {
   if (gallery) audio.prepare(parts); // 重新打开网页后还没算过这些音：先交给后台，不在主线程上现算
   const rec = store.data.solved[l.id];
   const nx = onward(l);
-  const extra = gallery ? null : encoreOf(l);
+  const extra = gallery ? null : isCoda(l.ch) ? nextAfter(l) : encoreOf(l); // 主按钮旁边多给的一条路
   const look = p.look;
   shown = { ...p, gallery };
   head = null;
@@ -164,17 +173,17 @@ export async function poster(l, gallery = false) {
       const first = !gallery && n === 1;
       $('win').classList.toggle('few', !gallery && n <= 3); // 头几张先只给「下一关」，存图片、存音频晚点再说
       $('w-stat').textContent =
-        `${first ? '你的走法，印成了这张海报。\n' : ''}${rec.n} 步，${rec.n <= parOf(l) ? '没有更短的了' : '还能更短'}。`;
-      $('w-next').textContent = gallery ? '重玩这关' : nx ? '下一关' : '连起来听';
+        `${first ? '你的走法，印成了这张海报。\n' : ''}${rec.n} 步，${rec.n <= parOf(l) ? '没有更短的了' : `最短是 ${parOf(l)} 步`}。`;
+      $('w-next').textContent = gallery ? '重玩这关' : nx ? nameOf(l, nx) : '整卷连起来听';
       $('w-wall').hidden = !gallery;
       $('w-again').hidden = gallery;
       $('w-extra').hidden = !extra || extra === nx;
-      $('w-extra').textContent = extra ? `加演 ${two(extra)}，难一点` : '';
+      $('w-extra').textContent = !extra ? '' : isCoda(l.ch) ? `接着玩「${CHAPTERS[extra.ch].name}」` : `加演 ${two(extra)}，难一点`;
       $('w-sheet').replaceChildren();
       $('w-next').focus({ preventScroll: true });
       const runs = !motion()
         ? [[1, 1, 1]]
-        : look === LOOKS.fugue
+        : look.three
           ? [
               [0, 1, 0],
               [1, 1, 0],
@@ -189,16 +198,9 @@ export async function poster(l, gallery = false) {
         for (const reveal of runs) {
           if (run !== G.run) return;
           const c = print(p, 900, { reveal, dpr: 1.6 });
-          $('w-sheet').append(c);
+          roll($('w-sheet'), c, motion() ? 420 : 0);
           audio.fx('roller', 0.4);
-          if (motion()) {
-            c.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], {
-              duration: 420,
-              easing: 'ease-in-out',
-              fill: 'both',
-            });
-            await sleep(300);
-          }
+          if (motion()) await sleep(300);
         }
         for (let i = 0; gallery && run === G.run && !audio.ready(parts) && i < 80; i++) await sleep(60);
         if (gallery && document.hidden) {
@@ -223,12 +225,12 @@ export function next() {
   const nx = onward(shown.l);
   if (shown.gallery) again();
   else if (nx) go.open(nx);
-  else go.suite();
+  else go.suite(CHAPTERS[shown.l.ch].vol);
 }
 // 海报上按 → 也是往下走：刚学会按 → 的人，最先试的就是它
 export const forward = () => shown.gallery || next();
 export const again = () => go.open(shown.l, { card: false });
-export const encore = () => go.open(encoreOf(shown.l));
+export const encore = () => go.open(isCoda(shown.l.ch) ? nextAfter(shown.l) : encoreOf(shown.l));
 export const leave = () => (shown.gallery ? go.wall() : go.title());
 
 // 再听一遍：海报底下的谱上走一条线，听到哪走到哪
@@ -245,7 +247,7 @@ hooks.frame.push(() => {
   if (!e.hidden) e.style.left = `${beatAt(x, head.T) * 100}%`;
 });
 const title = p => `对位-${two(p.l)}-${p.l.name}`;
-export const picture = () => savePicture(print(shown, 1600, { dpr: 2.7 }), title(shown) + '.png');
+export const picture = () => savePicture(print(shown, FINE.poster, { dpr: (2.7 * FINE.poster) / 1600 }), title(shown) + '.png');
 export const wave = b => record(b, [shown.score], title(shown) + '.wav');
 export async function record(b, scores, name) {
   const text = b.textContent;
@@ -253,7 +255,7 @@ export async function record(b, scores, name) {
   b.textContent = '正在录…';
   b.disabled = true;
   try {
-    download(new Blob([await audio.wav(scores)], { type: 'audio/wav' }), name);
+    saveWave(await audio.wav(scores), name);
   } catch {
     toast('这个浏览器录不了音频');
   } finally {

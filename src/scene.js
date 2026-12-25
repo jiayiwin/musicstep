@@ -1,6 +1,6 @@
 // 场景：把规则层的状态变成一堆带墨量的几何体。动画只在这里，规则层不知道有动画。
 import { camera } from './press.js';
-import { DIRS, pressed } from './core.js';
+import { DIRS, open, readIndex } from './core.js';
 const TILT = 0.6; // 镜头俯视的角度
 const TILE_H = 0.34;
 const GAP = 0.47;
@@ -27,13 +27,19 @@ export function createScene(C, look, skin = [0, 1, 2]) {
   const bridgeT = new Float32Array(C.n);
   const pedalT = new Float32Array(C.n);
   const homeT = new Float32Array(V);
+  // 一个人这一拍怎么动：先沿 way 一格一格走，走 dur 毫秒；踩上了记号，再花 hop 毫秒跳到 to（leap：1 跳过去，2 对调）
   const actors = C.start.map(p => ({
+    way: [p],
     from: p,
     to: p,
     d: -1,
     bump: false,
     t0: -1e9,
     dur: 1,
+    leap: 0,
+    hop: 0,
+    all: 1,
+    grow: 1,
     x: 0,
     y: 0,
     z: 0,
@@ -59,23 +65,33 @@ export function createScene(C, look, skin = [0, 1, 2]) {
     wall: 420, // 撞墙时弹出的那段墙立多久
   };
   const cell = i => C.cells[i];
-  s.set = (S, act, now, dur = 130) => {
-    // 走一拍
+  s.set = (S, act, now, dur = 130, most = dur * 2.1) => {
+    // 走一拍。走得远的多花一点时间，但不超过 most
     s.prev = act ? s.state : S;
     s.t0 = act ? now : -1e9;
-    s.dur = dur;
     s.state = S;
     // 只慢一拍的回声，下一拍走的就是你刚按的这一下：让人看见它从你这儿到了它那儿
     s.fly = C.voices.flatMap((f, i) =>
-      act?.[0].d >= 0 && f.kind === 'canon' && f.delay === 1
+      act && S.ear.at(-1) >= 0 && f.delay === 1 && readIndex(f, S.t) === S.t - 1
         ? [{ v: i + 1, d: act[0].d, to: f.map[act[0].d], t0: now + 50 }]
         : [],
     );
+    const plan = act?.map((q, v) => {
+      const leap = q.swap ? 2 : q.to !== q.way.at(-1) ? 1 : 0;
+      return { v, leap, walk: q.d < 0 ? 1 : dur * (1 + 0.55 * Math.max(0, q.way.length - 2)), hop: leap ? dur * 1.3 : 0 };
+    });
+    const meet = plan?.[0].leap === 2 ? Math.max(...plan.map(q => q.walk)) : 0; // 对调：等走得慢的那个站稳了再换
+    const long = plan ? Math.max(...plan.map(q => (meet || q.walk) + q.hop)) : 1;
+    const k = Math.min(1, most / long);
+    s.dur = act ? Math.max(1, long * k) : dur;
     actors.forEach((a, v) => {
       if (act) {
         const q = act[v];
-        Object.assign(a, { from: q.from, to: q.to, d: q.d, bump: q.bump, t0: now, dur: q.d < 0 ? 1 : dur });
-      } else Object.assign(a, { from: S.pos[v], to: S.pos[v], d: -1, bump: false, t0: -1e9 });
+        const { walk, hop, leap } = plan[v];
+        Object.assign(a, { way: q.way, from: q.from, to: q.to, d: q.d, bump: q.bump, t0: now, leap });
+        Object.assign(a, { dur: Math.max(1, walk * k), mid: (meet || walk) * k, hop: hop * k });
+        a.all = Math.max(a.dur, a.mid + a.hop);
+      } else Object.assign(a, { way: [S.pos[v]], from: S.pos[v], to: S.pos[v], d: -1, bump: false, t0: -1e9, leap: 0 });
     });
   };
   s.back = (S, act, now, dur = 90) => {
@@ -85,14 +101,15 @@ export function createScene(C, look, skin = [0, 1, 2]) {
     s.fly = [];
     actors.forEach((a, v) => {
       const q = act[v];
-      Object.assign(a, { from: q.to, to: q.from, d: -1, bump: false, t0: now, dur });
+      Object.assign(a, { way: [q.to, q.from], from: q.to, to: q.from, d: -1, bump: false, t0: now, dur, all: dur });
+      a.leap = q.swap || q.to !== q.way.at(-1) ? 1 : 0; // 跳过去的、对调的，退的时候也别横着滑过整张棋盘
+      if (a.leap) Object.assign(a, { way: [q.to], mid: 0, hop: dur * 1.4, all: dur * 1.4 });
     });
   };
   s.update = (now, dt) => {
     // 棋子先走完，桥和踏板再动：让人看得出桥认的是「上一拍站好的位置」
     const late = now - s.t0 < s.dur * 0.75;
     const S = late ? s.prev : s.state;
-    const press = pressed(C, S.pos);
     let moving = late;
     const go = (arr, i, d) => {
       if (Math.abs(d) > 1e-4) {
@@ -100,9 +117,9 @@ export function createScene(C, look, skin = [0, 1, 2]) {
         moving = true;
       }
     };
+    s.seen = S; // 桥和拍子眼下画的是哪个局面
     for (let i = 0; i < C.n; i++) {
-      const b = C.bridge[i];
-      const on = b ? ((b < 16 ? press & b : !(press & (b >> 4))) || S.pos.includes(i) ? 1 : 0) : 0;
+      const on = (C.bridge[i] || C.gate[i]) && open(C, i, S) ? 1 : 0;
       go(bridgeT, i, clamp(on - bridgeT[i], -dt * 7, dt * 6));
       go(pedalT, i, clamp((C.pedal[i] && S.pos.includes(i) ? 1 : 0) - pedalT[i], -dt * 9, dt * 14));
     }
@@ -115,31 +132,54 @@ export function createScene(C, look, skin = [0, 1, 2]) {
     const home = s.state.pos.filter((p, v) => p === C.mark[v]).length;
     s.beat = home && home < V ? (now % 1200) / 1200 : 1;
     if (s.beat < 0.34 || now < s.burst + BURST + 40 || s.fly.some(f => now < f.t0 + s.pace + 200)) moving = true;
-    for (const a of actors) {
-      if (now - a.t0 < Math.max(a.dur + 40, a.bump ? s.wall + 20 : 0)) moving = true;
+    const pz = i => 0.075 * (C.pedal[i] ? 1 - 0.72 * pedalT[i] : 0);
+    for (const [v, a] of actors.entries()) {
+      if (now - a.t0 < Math.max(a.all + 40, a.bump ? s.wall + 20 : 0)) moving = true;
       const t = clamp((now - a.t0) / a.dur);
-      const A = cell(a.from);
-      const B = cell(a.to);
-      let x = mix(A.x, B.x, ease(t));
-      let y = mix(A.y, B.y, ease(t));
+      const n = a.way.length - 1;
+      const e = n > 1 ? n * (1 - (1 - t) ** 2) : ease(t); // 走到第几格了
+      const j = clamp(Math.floor(e), 0, Math.max(0, n - 1));
+      const [i0, i1] = [a.way[j], a.way[Math.min(n, j + 1)]];
+      const A = cell(i0);
+      const B = cell(i1);
+      let x = mix(A.x, B.x, e - j);
+      let y = mix(A.y, B.y, e - j);
       let z = 0;
       let sq = 0;
-      if (a.d >= 0 && !a.bump) {
+      let grow = 1;
+      if (a.d >= 0 && n === 1) {
         z = Math.sin(t * Math.PI) * 0.16;
         sq = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.1 - (t > 0.8 ? Math.sin((t - 0.8) * 5 * Math.PI) * 0.1 : 0);
-      }
+      } else if (a.d >= 0 && n > 1) z = C.slide[i0] ? 0 : Math.sin(clamp(e - j) * Math.PI) * 0.14; // 一步两格是两个小跳；滑音贴着地走
       if (a.bump && a.d >= 0) {
         const k = Math.sin(t * Math.PI) * 0.17 * (1 - t * 0.3);
         x += DIRS[a.d][0] * k;
         y += DIRS[a.d][1] * k;
         sq = -Math.sin(t * Math.PI) * 0.12;
       }
-      const pz = i => 0.075 * (C.pedal[i] ? 1 - 0.72 * pedalT[i] : 0);
+      z += mix(pz(i0), pz(i1), n > 1 ? clamp(e - j) : t);
+      const u = a.leap ? clamp((now - a.t0 - a.mid) / a.hop) : 0;
+      if (u > 0) {
+        const T = cell(a.to);
+        if (a.leap === 1) {
+          // 记号：沉下去，从另一头冒出来
+          const out = u >= 0.45;
+          grow = out ? Math.max(0.02, back((u - 0.45) / 0.55)) : 1 - 0.98 * (u / 0.45);
+          if (out) [x, y, z] = [T.x, T.y, pz(a.to)];
+        } else {
+          // 对调：一个从上面跨过去，一个贴着地过去
+          const w = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+          x = mix(x, T.x, w);
+          y = mix(y, T.y, w);
+          z = mix(z, pz(a.to), w) + Math.sin(u * Math.PI) * (v ? 0.06 : 0.62);
+        }
+      }
       a.x = x;
       a.y = y;
-      a.z = z + mix(pz(a.from), pz(a.to), t);
-      a.sz = 1 + sq;
-      a.sx = 1 - sq * 0.5;
+      a.z = z;
+      a.grow = grow;
+      a.sz = (1 + sq) * grow;
+      a.sx = (1 - sq * 0.5) * grow;
     }
     return moving;
   };
@@ -176,16 +216,58 @@ export function createScene(C, look, skin = [0, 1, 2]) {
   const tint = k => vink[k].map(q => q * (k === 2 ? 1 : 0.42)); // 站对了，脚下着的颜色
   let line = DARK; // 踏板与桥配对用的图案，画在四角：有人站上去也看得见
   const glyph = (i, x, y, z, I, e) => decal(x, y, z, 0, e, e, 0, 0, I, 1, 14, i);
+  // 拍子桥：有几个点，就还要等几拍；自己通着的时候没有点
+  const beads = ([p, k], x, y, z, up) => {
+    const n = (((k - s.seen.t) % p) + p) % p;
+    const r = up ? 0.058 : 0.085;
+    if (up) decal(x, y, z, 0, 0.39, 0.39, 0.012, 0.05, DARK, 1, 4, 5.2, 0.55); // 通着也带一圈虚线：认得出它会断
+    for (let j = 0; j < n; j++) {
+      const X = x + (j - (n - 1) / 2) * (up ? 0.18 : 0.26);
+      const Y = y + (up ? 0.29 : 0); // 上面站着人也看得见
+      if (up) decal(X, Y, z + 0.001, 0, r + 0.03, r + 0.03, 0, 0, PAPER, 1, 0);
+      decal(X, Y, z + 0.002, 0, r, r, 0, 0, up ? DARK : line, 1, 0);
+    }
+  };
+  // 印在地上的记号
+  const chevrons = d => (x, y) => decal(x, y, 0.004, TURN[d], 0.3, 0.33, 0.05, 0, DARK, 1, 17);
+  const SIGNS = {
+    _: (x, y, z = 0.004, u = 1) => {
+      decal(x, y, z, 0, 0.4 * u, 0.4 * u, 0.014, 0.05, DARK, 1, 3);
+      decal(x, y, z, 0, 0.27 * u, 0.12 * u, 0.02 * u, 0, DARK, 1, 15);
+    },
+    '~': (x, y) => decal(x, y, 0.004, 0, 0.42, 0.42, 0.024, 0.05, DARK, 1, 16, 0.2, 0.05),
+    '^': chevrons(0),
+    '>': chevrons(1),
+    v: chevrons(2),
+    '<': chevrons(3),
+    '@': (x, y, z = 0.004, u = 1) => {
+      decal(x, y, z, 0, 0.4 * u, 0.4 * u, 0, 0, DARK, 1, 0);
+      decal(x, y, z + 0.001, 0, 0.3 * u, 0.3 * u, 0.028 * u, 0.1, PAPER, 1, 18);
+    },
+    x: (x, y) => {
+      for (const [k, d] of [
+        [0, 1],
+        [1, 3],
+      ]) {
+        const Y = y + (k ? 0.2 : -0.2);
+        const [dx] = DIRS[d];
+        decal(x - dx * 0.07, Y, 0.004, 0, 0.25, 0.045, 0.045, 0, vink[k], 1, 7, 1);
+        decal(x + dx * 0.24, Y, 0.0045, TURN[d], 0.13, 0.13, 0, 0, vink[k], 1, 6);
+      }
+    },
+  };
+  const framed = i => '_@'.includes(C.cells[i].c) && C.mark.includes(i); // 有人的靶子正压在休止、记号格上
   s.build = now => {
     blocks.length = rings.length = decals.length = overs.length = 0;
     const top = ink(0, 0);
     const side = s.side ?? [night ? 0.45 : 0.3, 0.78, base, 0.9];
     const G = -TILE_H;
     line = s.line ?? [1, 1, 0];
-    C.cells.forEach(({ x, y }, i) => {
+    C.cells.forEach(({ x, y, c }, i) => {
       const b = C.bridge[i];
+      const g = C.gate[i];
       const z = G;
-      if (b) {
+      if (b || g) {
         const t = back(clamp(bridgeT[i]));
         const bi = b < 16 ? Math.log2(b) : Math.log2(b >> 4);
         const inv = b >= 16;
@@ -208,10 +290,12 @@ export function createScene(C, look, skin = [0, 1, 2]) {
             1,
             3,
           ); // 反桥的记号：里面多一道方框，通着断着都带
-        glyph(bi, x, y, zt, h > 0.012 ? DARK : line, h > 0.012 ? 0.375 : 0.34);
+        if (g) beads(g, x, y, zt, h > 0.012);
+        else glyph(bi, x, y, zt, h > 0.012 ? DARK : line, h > 0.012 ? 0.375 : 0.34);
         return;
       }
       block(x, y, z, GAP, GAP, TILE_H, 0.07, top, side);
+      if (!framed(i)) SIGNS[c]?.(x, y);
       if (C.pedal[i]) {
         const h = 0.075 * (1 - 0.72 * pedalT[i]);
         block(x, y, 0, 0.41, 0.41, h, 0.06, ink(1, 1), [1, 1, base, 0], 0.02);
@@ -229,10 +313,12 @@ export function createScene(C, look, skin = [0, 1, 2]) {
       const h = homeT[v];
       const g = Math.max(s.glow[v], h);
       const p = h ? 0 : Math.sin(clamp(s.beat / 0.34) * Math.PI) * 0.05;
-      const R = RADII[k][0] + p;
+      const sign = framed(m) && SIGNS[C.cells[m].c]; // 压在记号上：圈放大，记号缩小了套在里面，不然叠成一团，两样都认不出
+      const r0 = sign ? 0.375 : ped && k === 1 ? 0.25 : RADII[k][0]; // 蓝圈压在踏板上要缩一圈，不然四角的花纹全被盖住，认不出是踏板
+      const R = r0 + p;
       const I = vink[k];
       // 标记被别的棋子盖严了：在格子左下角别一个小的，不然不知道这里还有一个。站对了、整格着了色的不用；踏板着不了色，还是要
-      const size = ped ? Math.min(RADII[k][0], 0.37) : RADII[k][0];
+      const size = ped ? Math.min(r0, 0.37) : r0;
       const lid = (a, w) =>
         w !== v &&
         Math.hypot(a.x - x, a.y - y) < 0.5 &&
@@ -257,8 +343,14 @@ export function createScene(C, look, skin = [0, 1, 2]) {
         decal(x, y, z, 0, 0.455, 0.455, 0.013 + g * 0.012, 0, Y, 1, 5);
         return;
       } // 黄墨只填色，形状靠蓝版：双圆加十字
+      const cross = () => decal(x, y, z, 0, 0.455, 0.455, 0.015 + g * 0.018, 0, I, 1, 5);
+      if (sign) {
+        cross();
+        decal(x, y, z, 0, R, R, 0, 0, h > 0 ? tint(k) : PAPER, 1, 0);
+        sign(x, y, z, 0.66);
+      }
       decal(x, y, z, 0, R, R, 0.027 + g * 0.02, 0, I, 1, 1);
-      decal(x, y, z, 0, 0.455, 0.455, 0.015 + g * 0.018, 0, I, 1, 5);
+      if (!sign) cross();
     });
     const w = (now - s.burst) / BURST;
     if (w >= 0 && w < 1)
@@ -323,26 +415,28 @@ export function createScene(C, look, skin = [0, 1, 2]) {
         }
       });
     // 提示：垫一块白，画一圈虚线，中间是谁就画谁的样子；两个人同在一格就并排画。
-    // 那一格现在站着棋子的，圈和记号都会被挡住：等棋子画完，顺着视线抬到它前面再画，记号挂到格子右上角
+    // 那一格现在站着棋子的，圈和记号都会被挡住：等棋子画完，顺着视线抬到它前面再画，记号挂到格子右上角。
+    // 格子上本来就印着东西的，也不垫白，不然踏板、记号格看着都成了白格
     for (const i of new Set(s.ghost)) {
       const { x, y } = cell(i);
       const who = skin.filter((_, v) => s.ghost[v] === i);
       const on = taken(x, y);
+      const side = on || C.cells[i].c !== '.';
       const up = on ? 0.7 : 0;
       const z = (C.pedal[i] ? 0.075 * (1 - 0.72 * pedalT[i]) : 0) + 0.02 + up * Math.cos(TILT);
       const y1 = y + up * Math.sin(TILT);
       const hoop = () => {
-        if (on) decal(x, y1, z, 0, 0.42, 0.42, 0.04, 0, PAPER, 1, 1);
+        if (side) decal(x, y1, z, 0, 0.42, 0.42, 0.04, 0, PAPER, 1, 1);
         else decal(x, y1, z, 0, 0.44, 0.44, 0, 0, PAPER, 1, 0);
         decal(x, y1, z + 0.001, 0, 0.42, 0.42, 0.022, 0, DARK, 1, 13, 12, 0.6);
       };
       const names = () =>
         who.forEach((k, j) => {
-          const X = on ? x + 0.34 - j * 0.32 : x + (j - (who.length - 1) / 2) * 0.27;
-          const Y = on ? y1 - 0.36 : y1;
-          const u = on ? 0.62 : who.length > 1 ? 0.72 : 1;
-          if (on) decal(X, Y, z + 0.002, 0, 0.185, 0.185, 0, 0, DARK, 1, 0);
-          if (on) decal(X, Y, z + 0.003, 0, 0.165, 0.165, 0, 0, PAPER, 1, 0);
+          const X = side ? x + 0.34 - j * 0.32 : x + (j - (who.length - 1) / 2) * 0.27;
+          const Y = side ? y1 - 0.36 : y1;
+          const u = side ? 0.62 : who.length > 1 ? 0.72 : 1;
+          if (side) decal(X, Y, z + 0.002, 0, 0.185, 0.185, 0, 0, DARK, 1, 0);
+          if (side) decal(X, Y, z + 0.003, 0, 0.165, 0.165, 0, 0, PAPER, 1, 0);
           if (k === 0) decal(X, Y, z + 0.004, 0, 0.15 * u, 0.15 * u, 0, 0, vink[0], 1, 0);
           else decal(X, Y, z + 0.004, 0, 0.2 * u, 0.2 * u, 0.034 * u, 0, vink[k], 1, 1);
           if (k === 2) decal(X, Y, z + 0.005, 0, 0.215 * u, 0.215 * u, 0.008, 0, DARK, 1, 1);
@@ -369,7 +463,8 @@ export function createScene(C, look, skin = [0, 1, 2]) {
           Math.sin(Math.min(1, w * 1.6) * Math.PI * 0.5) * (w > 0.55 ? 1 - ease((w - 0.55) / 0.45) : 1),
         );
       const k = skin[v];
-      const [R, r, h, bev] = RADII[k];
+      const [R0, r0, h, bev] = RADII[k];
+      const [R, r] = [R0 * a.grow, r0 * a.grow];
       const z = a.z;
       const under = pedalT[a.to]; // 站在深色踏板上，脚下垫一圈白；有人在这儿站对了，垫的就是那个人的颜色
       const home = C.mark.findIndex((m, w) => m === a.to && homeT[w] > 0.5);
@@ -377,9 +472,9 @@ export function createScene(C, look, skin = [0, 1, 2]) {
         const e = R + 0.05 * under;
         decal(a.x, a.y, z + 0.007, 0, e, e, 0, 0, home < 0 ? PAPER : tint(skin[home]), 1, 0);
       }
-      if (k === 0) block(a.x, a.y, z, R * a.sx, R * a.sx, h * a.sz, R * a.sx, vlit[0], vshade[0], bev);
+      if (k === 0) block(a.x, a.y, z, R0 * a.sx, R0 * a.sx, h * a.sz, R0 * a.sx, vlit[0], vshade[0], bev);
       else {
-        ring(a.x, a.y, z, R * a.sx, r * a.sx, h * a.sz, vlit[k], vshade[k], bev);
+        ring(a.x, a.y, z, R0 * a.sx, r0 * a.sx, h * a.sz, vlit[k], vshade[k], bev);
         if (k === 2) decal(a.x, a.y, z + 0.006, 0, R + 0.028, R + 0.028, 0.016, 0, DARK, 1, 1);
       } // 黄墨在白纸上太浅，套一圈深色
     });
@@ -428,11 +523,14 @@ export function createScene(C, look, skin = [0, 1, 2]) {
           return;
         }
         const way = old ? a.d : q.d;
+        const two = (q.n ?? 1) > 1; // 快板的回声一步两格：两个箭头
         if (!old && q.stop) fence(a.to, q.d, 0.3 * (f ? clamp((now - f.t0 - s.pace) / 120) : 1));
         const rot = TURN[way];
         const pop = f && !old ? 1 + 0.5 * clamp(1 - (now - f.t0 - s.pace) / 160) : 1; // 刚落进圈里，鼓一下
-        const e = 0.105 * u * pop;
-        decal(x, y, z + 0.004, rot, e, e, 0, 0, I, 1, 6);
+        const e = (two ? 0.084 : 0.105) * u * pop;
+        const [dx, dy] = two ? DIRS[way].map(q => q * 0.07 * u) : [0, 0];
+        decal(x - dx, y - dy, z + 0.004, rot, e, e, 0, 0, I, 1, 6);
+        if (two) decal(x + dx, y + dy, z + 0.004, rot, e, e, 0, 0, I, 1, 6);
       });
     late.forEach(q => q[1]());
     for (const [x, y, z, rot] of chips) {

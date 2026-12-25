@@ -1,23 +1,25 @@
-// 「听」：我听不见，只能量。把 29 首连起来离线渲染一遍，逐首检查响度、削波、静音和爆音。
-//   node test/listen.mjs [输出前缀]      给了前缀就把 wav 存下来
+// 「听」：我听不见，只能量。每一卷连起来离线渲染一遍，逐首检查响度、削波、静音和爆音。
+//   node test/listen.mjs [输出前缀]      给了前缀就把每一卷的 wav 存下来
 import { writeFileSync } from 'node:fs';
 import { serve, launch } from '../tools/chrome.mjs';
+import { VOLUMES } from '../src/course.js';
 
 const out = process.argv[2];
 const s = await serve();
 const b = await launch({ w: 640, h: 480 });
 const dB = x => 20 * Math.log10(x + 1e-9);
 let failed = 0;
-const check = (ok, text) => {
-  if (!ok) failed++;
-  console.log(`${ok ? '✓' : '✗'} ${text}`);
-};
-try {
+async function hear({ name }, vol) {
+  const lines = [];
+  const check = (ok, text) => {
+    if (!ok) failed++;
+    lines.push(`${ok ? '✓' : '✗'} ${text}`);
+  };
   const p = await b.page(s.url + 'index.html', { w: 640, h: 480 });
   await p.until('DW.G.mode==="title"&&!DW.G.busy');
   const r = await p.ev(`(async () => {
     for (const l of DW.LEVELS) DW.store.solve(l.id, DW.solveLevel(l).path);
-    DW.suite();
+    DW.suite(${vol});
     while (!DW.U) await new Promise(ok => setTimeout(ok, 30));
     const items = DW.U.items.map(q => ({ name: q.l.name, t0: q.t0, score: q.score })), t = performance.now();
     const wav = await DW.audio.wav(items.map(q => q.score)), ms = performance.now() - t;
@@ -29,7 +31,7 @@ try {
       dc += m; if (Math.abs(m - last) > jump) { jump = Math.abs(m - last); jumpAt = i / rate; } last = m;
       sum += m * m; if (i % frame === frame - 1) { env.push(Math.sqrt(sum / frame)); sum = 0; }
     }
-    let text = ''; for (let i = 0; i < wav.length; i += 8192) text += String.fromCharCode(...wav.subarray(i, i + 8192));
+    let text = ''; if (${!!out}) for (let i = 0; i < wav.length; i += 8192) text += String.fromCharCode(...wav.subarray(i, i + 8192));
     return { ms, rate, sec: n / rate, peak, clip, dc: dc / n, jump, jumpAt, env, items: items.map(q => ({ name: q.name, t0: q.t0 })), wav: btoa(text) };
   })()`);
   const rms = a => Math.sqrt(a.reduce((x, e) => x + e * e, 0) / a.length);
@@ -44,8 +46,8 @@ try {
     run = dB(e) < -50 ? run + 0.1 : 0;
     gap = Math.max(gap, run);
   }
-  console.log(`${r.items.length} 首，${r.sec.toFixed(1)} 秒，渲染用了 ${(r.ms / 1000).toFixed(1)} 秒`);
-  console.log(r.items.map((q, i) => `${q.name} ${loud[i].toFixed(1)}`).join('  '));
+  lines.push(`【${name}】${r.items.length} 首，${r.sec.toFixed(1)} 秒，渲染用了 ${(r.ms / 1000).toFixed(1)} 秒`);
+  lines.push(r.items.map((q, i) => `${q.name} ${loud[i].toFixed(1)}`).join('  '));
   check(r.clip === 0, `没有削波（峰值 ${r.peak.toFixed(3)}）`);
   check(r.peak < 0.95 && r.peak > 0.3, '峰值留有余量，也不至于太小声');
   check(Math.abs(r.dc) < 0.002, `没有直流偏移（${r.dc.toExponential(1)}）`);
@@ -56,7 +58,11 @@ try {
     `每首响度接近（平均 ${mean.toFixed(1)} dB，最大偏离 ${Math.max(...loud.map(x => Math.abs(x - mean))).toFixed(1)} dB）`,
   );
   check(!p.logs.length, `没有报错 ${p.logs.slice(0, 2).join(' ')}`);
-  if (out) writeFileSync(out + '.wav', Buffer.from(r.wav, 'base64'));
+  if (out) writeFileSync(`${out}-${vol + 1}.wav`, Buffer.from(r.wav, 'base64'));
+  console.log(lines.join('\n'));
+}
+try {
+  await Promise.all(VOLUMES.map(hear));
 } finally {
   await b.close();
   s.close();

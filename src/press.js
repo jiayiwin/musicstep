@@ -113,7 +113,15 @@ void main(){
     else if (a < 1.5) d = min(box(q - vec2(.115, .03), vec2(.115, .03), 0.), box(q - vec2(.03, .115), vec2(.03, .115), 0.));
     else if (a < 2.5) d = box(q - vec2(.075), vec2(.075), 0.);
     else d = max(-min(q.x, q.y), min(abs(s - .045), abs(s - .165)) - .026);
-  }
+  } else if (k == 15) d = min(box(p - vec2(0., e.y * .5), vec2(e.x, t), 0.), box(p - vec2(0., -e.y * .12), vec2(e.x * .56, e.y * .5), 0.)); // 休止符：一块砖搁在线上
+  else if (k == 16) d = max((abs(fract((p.y + b * sin(p.x * 13.)) / a + .5) - .5)) * a - t, box(p, e, vDim.w)); // 水波：a=间距，b=浪高
+  else if (k == 17) { vec2 q = vec2(abs(p.x), p.y), v = vec2(e.x, e.x * .8); d = min(seg(q, vec2(0., -e.y * .8), v - vec2(0., e.y * .8)), seg(q, vec2(0., e.y * .1), v + vec2(0., e.y * .1))) - t; } // 两个尖角，朝上
+  else if (k == 18) { // 反复记号：一个 S、一道斜线、两个点
+    vec2 q = vec2(p.x * .74, p.y); float r = e.x * .36; vec2 u = q + vec2(0., r), v = q - vec2(0., r);
+    float up = u.x > 0. && u.y > 0. ? min(length(u - vec2(r, 0.)), length(u - vec2(0., r))) : abs(length(u) - r);
+    float dn = v.x < 0. && v.y < 0. ? min(length(v + vec2(r, 0.)), length(v + vec2(0., r))) : abs(length(v) - r);
+    d = min(min(up, dn), seg(p, vec2(-.62, .72) * e.x, vec2(.62, -.72) * e.x)) - t;
+    d = min(d, min(length(p - vec2(-.78, -.1) * e.x), length(p - vec2(.78, .1) * e.x)) - t * 1.5); }
   float w = fwidth(d) * .75 + 1e-5, m = 1. - smoothstep(-w, w, d);
   if (m <= .002) discard;
   o = vec4(vInk.rgb, m * vInk.a);

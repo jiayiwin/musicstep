@@ -449,8 +449,9 @@ function work(A) {
   return { best: [...best].map(([k, a]) => [k, a.sort(order(k)).slice(0, A.keep)]), ...sum };
 }
 
-if (!isMainThread) parentPort.postMessage(work(workerData));
-else if (process.argv[1].endsWith('atlas.mjs')) {
+if (!isMainThread) {
+  if (!workerData?.forge) parentPort.postMessage(work(workerData));
+} else if (process.argv[1].endsWith('atlas.mjs')) {
   const A = Object.fromEntries(
     process.argv.slice(2).map(s => {
       const [k, ...v] = s.replace(/^--/, '').split('=');

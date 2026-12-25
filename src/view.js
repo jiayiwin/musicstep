@@ -2,13 +2,12 @@
 import { createPress, camera } from './press.js';
 import { createStrip } from './strip.js';
 import { createAudio } from './audio.js';
-import { LOOKS } from './looks.js';
 import { FIELDS, background, plate, ink } from './poster.js';
 import { lettering, numeralWidth } from './letter.js';
 import { GUIDED } from './guide.js';
 import { G, $, clamp, sleep, opts, motion, hand } from './state.js';
+import { cv, tape, inked, size, ratio, sharp, rim, steady, loop, present } from './host.js';
 
-const cv = $('gl');
 export const press = createPress(cv);
 if (!press) {
   // 拿不到 WebGL2（很老的浏览器、关掉了显卡加速）：说清楚，别留一张白纸
@@ -16,11 +15,11 @@ if (!press) {
   throw Error('这个浏览器没有 WebGL2');
 }
 export const audio = createAudio();
-export const strip = createStrip($('strip'));
+export const strip = createStrip(tape, inked);
 export const hooks = { layout: [], frame: [] }; // 别的模块想跟着重排、跟着每一帧，就挂在这里
 
 // ---------- 版面 ----------
-const perf = { base: 1 / 60, slow: 0, scale: 1, drew: false, fine: false };
+const perf = { base: 1 / 60, slow: 0, scale: 1, drew: false, fine: steady };
 export const upright = () => G.W < 760 && G.H >= G.W; // 和样式表里的 orientation: portrait 一致
 const put = (k, v) => document.documentElement.style.setProperty(k, v + 'px');
 // 底下那条纸有多高。练习里拿它说话，要高一点；竖着拿手机时，按钮另排在下面
@@ -29,28 +28,31 @@ function bands() {
   const lane = Math.round(
     !talk ? clamp(G.H * 0.15, 84, 132) : upright() ? clamp(G.H * 0.25, 150, 200) : clamp(G.H * 0.2, 112, 156),
   );
-  G.band = lane + (upright() ? 58 : 0);
+  G.band = lane + (upright() ? 58 : 0) + rim.foot;
   put('--band', G.band);
   put('--lane', lane);
-  strip.size(G.W, lane, devicePixelRatio || 1);
+  strip.size(G.W, lane, ratio());
 }
-export function layout() {
-  G.W = innerWidth;
-  G.H = innerHeight;
-  const base = devicePixelRatio || 1;
-  G.dpr = Math.min(2.5, Math.max(base, 1.5) * perf.scale);
-  cv.width = Math.round(G.W * G.dpr);
-  cv.height = Math.round(G.H * G.dpr);
-  const h = Math.round(clamp(G.W * 0.062, 46, 88));
+// 左上角的号码占多大地方。三位数印小一点，免得把关名挤没了
+export function numberBox() {
+  const text = (G.label || '').padStart(2, '0');
+  const h = Math.round(clamp(G.W * 0.062, 46, 88) * (text.length > 2 ? 0.8 : 1));
   G.no = {
     x: Math.round(clamp(G.W * 0.03, 18, 44)),
-    y: Math.round(clamp(G.W * 0.026, 16, 36)),
+    y: Math.round(Math.max(rim.top, clamp(G.W * 0.026, 16, 36))),
     h,
-    w: numeralWidth('00', h),
+    w: numeralWidth(text, h),
   };
   put('--nx', G.no.x);
   put('--ny', G.no.y);
   put('--nw', G.no.w);
+}
+export function layout() {
+  [G.W, G.H] = size();
+  G.dpr = sharp(perf.scale);
+  cv.width = Math.round(G.W * G.dpr);
+  cv.height = Math.round(G.H * G.dpr);
+  numberBox();
   bands();
   if (G.scene) frameBoard();
   if (G.mode) paintBack();
@@ -88,7 +90,7 @@ export function frameBoard(glide = false) {
   const led = GUIDED.includes(G.L.id); // 头三关的话长，多留一两行的地方
   const a = [
     24,
-    upright() ? 96 : low ? 14 : 48,
+    upright() ? G.no.y + 80 : low ? 14 : 48,
     G.W - 24,
     G.H -
       G.band -
@@ -123,22 +125,32 @@ export function frameBoard(glide = false) {
       inOut,
     );
 }
+// 底色上的字：纸色和墨色里挑看得清的；墨色还不够清楚，就再压深一半
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const light = h =>
+  rgb(h)
+    .map(v => (v <= 10 ? v / 3295 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+const gap = (a, b) => Math.max(light(a) / light(b), light(b) / light(a));
+const deep = h => '#' + rgb(h).map(v => (v >> 1).toString(16).padStart(2, '0')).join('');
+const inkOn = (bg, { ink, paper }) => (gap(paper, bg) > gap(ink, bg) ? paper : gap(ink, bg) < 4.6 ? deep(ink) : ink);
+const vary = (k, v) => document.documentElement.style.setProperty(k, v);
+const ground = ({ css, night }, field) => (night ? css.paper : css[FIELDS[field].key]);
 export function dress(look, field = G.field) {
   // 换纸换墨：页面文字的颜色跟着印刷的颜色走
   G.look = look;
   G.field = field;
-  const st = document.documentElement.style;
   const { css, night } = look;
-  const F = FIELDS[field];
-  const put = (k, v) => st.setProperty(k, v);
-  put('--paper', css.paper);
-  put('--a', css.a);
-  put('--b', css.b);
-  put('--ink', css.ink);
-  put('--blend', night ? 'screen' : 'multiply');
-  put('--edge', night ? 'color-mix(in srgb, var(--ink) 45%, transparent)' : 'transparent'); // 黑纸上纸条和底一个颜色，描个边
-  put('--field', night ? css.paper : F.key === 'ink' ? css.ink : css[F.key]);
-  put('--fg', night || F.fg === 'ink' ? css.ink : css.paper);
+  const back = ground(look, field);
+  vary('--paper', css.paper);
+  vary('--a', css.a);
+  vary('--b', css.b);
+  vary('--ink', css.ink);
+  vary('--blend', night ? 'screen' : 'multiply');
+  vary('--edge', night ? 'color-mix(in srgb, var(--ink) 45%, transparent)' : 'transparent'); // 黑纸上纸条和底一个颜色，描个边
+  vary('--field', back);
+  vary('--rim', back);
+  vary('--fg', inkOn(back, css));
   G.dirty = 2;
 }
 const fill = f => {
@@ -147,6 +159,7 @@ const fill = f => {
   x.fillRect(0, 0, 64, 64);
   return c;
 };
+const DUSK = [0, 0.12, 0]; // 夜里的底色上还要写字，网点只留一点点
 export function paintBack() {
   const w = cv.width;
   const h = cv.height;
@@ -176,8 +189,8 @@ export function paintBack() {
       }),
       m,
     );
-  } else if (G.mode === 'suite') press.setBackground(fill(night ? [0, 0.3, 0] : [1, 1]));
-  else if (G.mode === 'win') press.setBackground(fill(night ? [0, 0.3, 0] : FIELDS[G.field].f));
+  } else if (G.mode === 'suite') press.setBackground(fill(night ? DUSK : [1, 1]));
+  else if (G.mode === 'win') press.setBackground(fill(night ? DUSK : FIELDS[G.field].f));
   else press.setBackground(null);
 }
 
@@ -268,7 +281,6 @@ flat.bounds = [-1, -1, 1, 1];
 flat.ground = [-60, -60, 60, 60];
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
   last = now;
   if (document.hidden) return;
@@ -299,6 +311,7 @@ function frame(now) {
     G.dirty--;
     draw(now);
   }
+  present(press, perf.drew);
 }
 function draw(now) {
   const { look, dpr, C, scene } = G;
@@ -344,13 +357,19 @@ function draw(now) {
       skin: G.skin,
       rows: G.rows,
       names: C.start.length > 2 ? ['你', '蓝', '黄'] : ['你', '它'],
-      tell: G.tell.map(hand),
+      plan: ahead(),
+      tell: G.won || G.plan ? [] : G.tell.map(hand), // 过关了就收掉，免得和「下一关」挤在一起
       pad: upright() ? 24 : $('desk').offsetWidth + 24,
     })
   )
     G.dirty = Math.max(G.dirty, 1);
 }
-export const startLoop = () => requestAnimationFrame(frame);
+// 刚看完整段演示：还没走到的那几步。走岔了就收起来，退回去又有
+export function ahead() {
+  const { plan, S } = G;
+  return plan && !G.demo && !G.won && S.hist.every((u, i) => u === plan[i]) ? plan.slice(S.hist.length) : [];
+}
+export const startLoop = () => loop(frame);
 
 // ---------- 换纸 ----------
 export function show(id) {
@@ -380,7 +399,7 @@ export async function newSheet(setup, look = G.look, field = G.field) {
   const m = motion();
   audio.fx('paper', 0.55);
   G.paperNext = look.paper;
-  const lift = y => document.documentElement.style.setProperty('--feed', `${y}px`); // 旧画面上的字跟着纸一起往上走
+  const lift = y => vary('--feed', `${y}px`); // 旧画面上的字跟着纸一起往上走
   lift(0);
   document.body.classList.add('leaving');
   if (G.mode && m)
@@ -405,7 +424,8 @@ export async function newSheet(setup, look = G.look, field = G.field) {
     return true;
   }
   G.reveal = [0, 0, 0];
-  const three = look === LOOKS.fugue || look.night;
+  vary('--rim', 'transparent'); // 底色还没印上去，字先不描边
+  const three = look.three || look.night;
   const order = (look.night ? [2, 1, 0] : [1, 0, 2]).slice(0, three ? 3 : 2);
   const rolls = order.map((p, i) =>
     sleep(i * 170).then(() => {
@@ -421,6 +441,7 @@ export async function newSheet(setup, look = G.look, field = G.field) {
   G.busy = false;
   await rolls.at(-1);
   if (run !== G.run) return false;
+  vary('--rim', ground(look, field));
   G.reveal = [1, 1, 1];
   return true;
 }

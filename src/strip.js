@@ -3,9 +3,9 @@
 import { readIndex, readAt } from './core.js';
 const DIR = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
 const SANS = "'Helvetica Neue',Arial,'PingFang SC','Source Han Sans SC','Noto Sans SC','Microsoft YaHei',sans-serif";
-const reach = f => (f.kind === 'tape' ? 8 : f.kind === 'crab' ? 2 * f.delay : f.delay); // 往后要露出几拍
+const reach = f => ({ tape: 8, crab: 2 * f.delay, loop: Math.max(4, 2 * f.delay) })[f.kind] ?? f.delay; // 往后要露出几拍
 
-export function createStrip(cv) {
+export function createStrip(cv, redrawn = () => {}) {
   const x = cv.getContext('2d');
   let W = 0;
   let H = 0;
@@ -23,7 +23,7 @@ export function createStrip(cv) {
     cv.style.height = h + 'px';
   };
   // beats = 每一拍各声部的动作；frac = 最近一步走到哪（0..1）；perform ≥ 0 时按演奏进度显示；skin/rows/names = 哪个声部长什么样、排在第几行、叫什么；
-  // tell = 头几关给每一行写句说明，跟在这一行后头，放不下就不写
+  // tell = 头几关给每一行写句说明，跟在这一行后头，放不下就不写；plan = 演示过、还没走的几步，淡淡地写在前头
   s.draw = ({
     C,
     beats,
@@ -34,8 +34,10 @@ export function createStrip(cv) {
     rows = [0, 1, 2],
     names = [],
     tell = [],
+    plan = [],
     pad = 96,
   }) => {
+    redrawn();
     const V = C.start.length;
     const T = beats.length;
     const small = W < 640;
@@ -46,8 +48,15 @@ export function createStrip(cv) {
     const live = perform < 0;
     col = small ? 32 : 42;
     const left = small ? 40 : 88;
-    const crab = C.voices.find(f => f.kind === 'crab');
-    const numH = crab ? 15 : 0;
+    // 要数拍子的几种：逆行、慢板、固定低音按各自的节，有拍子桥的按拍子。bar = 几拍画一道小节线，pair = 哪个回声和你共用一套数字
+    const kind = k => C.voices.find(f => f.kind === k);
+    const pair = kind('crab') ?? kind('loop');
+    const bar = pair?.delay ?? (kind('slow') ? 2 : C.round > 1 ? C.round : 0);
+    const numH = bar ? 15 : 0;
+    // 你的第 i 步传到回声耳朵里是什么；谁都不会听的那些，画成空心的
+    const ear = i => (C.hush[beats[i].act[0].from] ? -1 : beats[i].act[0].d);
+    const deaf = i => C.voices.some(f => f.kind !== 'tape') && (ear(i) < 0 || C.voices.every(f => readAt(f, i) < 0));
+    const wide = v => (v ? C.voices[v - 1] : C).stride > 1; // 一步走两格的，画两个箭头
     const R = Math.min(col * 0.37, (H - numH * 2) / (V * 2 + 0.8));
     const lane = v => numH + (H - numH * 2) * ((rows[v] + 0.5) / V);
     const ahead = Math.max(...C.voices.map(reach));
@@ -83,11 +92,11 @@ export function createStrip(cv) {
     x.roundRect(X(live ? T : at) - col / 2 + 1.5, 4, col - 3, H - 8, 6);
     x.fill();
     x.globalAlpha = 1;
-    // 小节线（只有逆行章有小节）
-    if (crab) {
+    // 小节线
+    if (bar) {
       x.strokeStyle = INK;
       x.lineWidth = 1.5;
-      for (let t = 0; t <= T + crab.delay * 2; t += crab.delay) {
+      for (let t = 0; t <= T + Math.max(bar, ahead); t += bar) {
         const a = X(t) - col / 2;
         if (a < left - 4 || a > W - (live ? 0 : small ? 128 : 160)) continue;
         x.globalAlpha = 0.45;
@@ -99,18 +108,21 @@ export function createStrip(cv) {
       x.globalAlpha = 1;
     }
     // 箭头 = 按的方向；前面多一道杠 = 走不通，顶着墙
-    const arrow = (X0, Y0, d, bump, c, q) => {
+    const arrow = (X0, Y0, d, bump, c, q, two = false) => {
       x.save();
       x.translate(X0, Y0);
       x.rotate(DIR[d]);
       x.fillStyle = x.strokeStyle = c;
       const o = bump ? -q * 0.24 : -q * 0.06;
-      x.beginPath();
-      x.moveTo(q * 0.62 + o, 0);
-      x.lineTo(-q * 0.42 + o, -q * 0.58);
-      x.lineTo(-q * 0.42 + o, q * 0.58);
-      x.closePath();
-      x.fill();
+      const u = two ? 0.72 : 1;
+      for (const w of two ? [-0.3, 0.3] : [0]) {
+        x.beginPath();
+        x.moveTo(q * (0.62 * u + w) + o, 0);
+        x.lineTo(q * (-0.42 * u + w) + o, -q * 0.58 * u);
+        x.lineTo(q * (-0.42 * u + w) + o, q * 0.58 * u);
+        x.closePath();
+        x.fill();
+      }
       if (bump) {
         x.lineWidth = Math.max(2, q * 0.2);
         x.beginPath();
@@ -128,12 +140,22 @@ export function createStrip(cv) {
       const r = R * pop;
       if (a <= 0 || X0 > W + col) return;
       x.globalAlpha = a * (st === 'past' ? 0.46 : 1);
-      if (k === 0) {
+      if (!v && t < T && deaf(t)) {
+        // 没人听的一步：虚线圈，箭头是空的
+        x.strokeStyle = k === 2 ? INK : cols[k];
+        x.lineWidth = 1.8;
+        x.setLineDash([3, 3]);
+        x.beginPath();
+        x.arc(X0, Y0, r - 1, 0, 7);
+        x.stroke();
+        x.setLineDash([]);
+        arrow(X0, Y0, d, bump, k === 2 ? INK : cols[k], r * 0.9);
+      } else if (k === 0) {
         x.fillStyle = cols[0];
         x.beginPath();
         x.arc(X0, Y0, r, 0, 7);
         x.fill();
-        arrow(X0, Y0, d, bump, css.paper, r);
+        arrow(X0, Y0, d, bump, css.paper, r, wide(v));
         if (st === 'next') {
           x.strokeStyle = INK;
           x.lineWidth = 1.6;
@@ -155,7 +177,7 @@ export function createStrip(cv) {
         x.beginPath();
         x.arc(X0, Y0, r - 1.6, 0, 7);
         x.stroke();
-        arrow(X0, Y0, d, bump, INK, r * 0.92);
+        arrow(X0, Y0, d, bump, INK, r * 0.92, wide(v));
       }
       x.globalAlpha = 1;
     };
@@ -183,8 +205,22 @@ export function createStrip(cv) {
       x.fill();
       x.globalAlpha = 1;
     };
+    // 这一拍两人对调了：两行之间连一道
+    for (let t = 0; t < T; t++) {
+      if (!beats[t].act[0].swap || (!live && t > perform)) continue;
+      const a = edge(X(t));
+      if (a <= 0) continue;
+      x.strokeStyle = INK;
+      x.globalAlpha = 0.6 * a;
+      x.lineWidth = 3;
+      x.beginPath();
+      x.moveTo(X(t), Math.min(lane(0), lane(1)) + R + 2);
+      x.lineTo(X(t), Math.max(lane(0), lane(1)) - R - 2);
+      x.stroke();
+      x.globalAlpha = 1;
+    }
     // 只连最近按的一步：它会落到回声的哪一拍
-    if (live && T)
+    if (live && T && ear(T - 1) >= 0)
       C.voices.forEach((f, k) => {
         const j = readAt(f, T - 1);
         if (j < 0) return;
@@ -222,12 +258,22 @@ export function createStrip(cv) {
         }
         for (let t = T; t < T + reach(f); t++) {
           const i = readIndex(f, t);
-          if (i < 0) rest(k + 1, t);
-          else if (i < T) note(k + 1, t, f.map[beats[i].act[0].d], false, t === T ? 'next' : 'wait');
+          if (i < 0 || (i < T && ear(i) < 0)) rest(k + 1, t);
+          else if (i < T) note(k + 1, t, f.map[ear(i)], false, t === T ? 'next' : 'wait');
         }
-        slot(k + 1, readAt(f, T), 0.7);
+        // 你下一步会落到它的哪一拍。人已经站在休止格上了，那一步它听不见，直接画成歇着
+        const j = readAt(f, T);
+        const deaf = C.hush[T ? beats[T - 1].act[0].to : C.start[0]];
+        if (j >= 0) deaf ? rest(k + 1, j) : slot(k + 1, j, 0.7);
       });
       slot(0, T, 0.95);
+      plan.forEach((d, i) => {
+        if (X(T + i) + R > W - pad + 12) return;
+        if (i) slot(0, T + i, 0.4);
+        x.globalAlpha = i ? 0.5 : 1;
+        arrow(X(T + i), lane(0), d, false, skin[0] === 2 ? INK : cols[skin[0]], R * 0.86, wide(0));
+        x.globalAlpha = 1;
+      });
       x.font = `600 ${small ? 13 : 15}px ${SANS}`;
       x.textAlign = 'left';
       x.fillStyle = INK;
@@ -238,23 +284,21 @@ export function createStrip(cv) {
       x.globalAlpha = 1;
       x.textAlign = 'center';
     }
-    if (crab && live) {
+    if (bar && live) {
       x.font = `700 ${small ? 11 : 12}px system-ui,sans-serif`;
       x.fillStyle = INK;
-      const N = crab.delay;
-      const k = C.voices.indexOf(crab) + 1;
-      for (let t = 0; t < T + 2 * N; t++) {
+      for (let t = 0; t < T + Math.max(bar, ahead); t++) {
         const X0 = X(t);
         const a = edge(X0);
         if (a <= 0) continue;
-        if (t <= T) {
+        if (t <= T && !(pair?.kind === 'loop' && t >= bar)) {
           x.globalAlpha = a * (t < T ? 0.95 : 0.55);
-          x.fillText((t % N) + 1, X0, numH - 5);
+          x.fillText((t % bar) + 1, X0, numH - 5);
         }
-        const i = readIndex(crab, t);
+        const i = pair ? readIndex(pair, t) : -1;
         if (i >= 0 && i <= T) {
           x.globalAlpha = a * (i < T ? (t < T ? 0.5 : 0.95) : 0.55);
-          x.fillText((i % N) + 1, X0, H - numH + 6);
+          x.fillText((i % bar) + 1, X0, H - numH + 6);
         }
       }
       x.globalAlpha = 1;
@@ -292,7 +336,7 @@ export function createStrip(cv) {
       }
     }
     // 深一点的那一列是谁都还没走的一拍
-    if (live && V === 2 && !crab && lane(0) - R > 17) {
+    if (live && V === 2 && !bar && Math.min(lane(0), lane(1)) - R > (rows[0] ? 19 : 17)) {
       x.font = `600 ${small ? 10 : 11}px ${SANS}`;
       x.fillStyle = INK;
       x.fillText('下一拍', X(T), 11.5);

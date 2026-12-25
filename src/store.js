@@ -7,7 +7,7 @@ const fresh = () => ({
   seen: {},
   last: null,
   now: null,
-  opts: { music: 0.8, fx: 0.8, arrows: true, clear: false, move: 'auto', all: false }, // move：动画 auto 跟着系统，less 少点，full 全放
+  opts: { music: 0.8, fx: 0.8, arrows: true, clear: false, move: 'auto', all: false, buzz: true }, // move：动画 auto 跟着系统，less 少点，full 全放
 });
 const pack = path => path.map(u => 'URDL'[u]).join('');
 const unpack = s => [...s].map(c => 'URDL'.indexOf(c)).filter(u => u >= 0);
@@ -50,11 +50,15 @@ function merge() {
   } catch {}
   if (!d || d.era < store.data.era) return;
   if (d.era > store.data.era) {
-    store.data = { ...d, opts: store.data.opts };
+    store.data = d;
     return;
   }
   for (const [id, r] of Object.entries(d.solved)) if (!(store.data.solved[id]?.n <= r.n)) store.data.solved[id] = r;
   store.data.seen = { ...d.seen, ...store.data.seen };
+  if (!ok) return; // 上一次没存进去：手上的设置比存着的新，别拿旧的盖掉
+  const was = JSON.stringify(store.data.opts);
+  store.data.opts = d.opts; // 设置以存着的为准：要改的走 store.set
+  if (JSON.stringify(d.opts) !== was) store.heed();
 }
 let ok = true;
 export const store = {
@@ -62,6 +66,7 @@ export const store = {
   get persistent() {
     return ok;
   },
+  heed() {}, // 另一页改了设置，这一页跟着变：音量、画面。app.js 来填
   load() {
     try {
       store.data = read() ?? store.data;
@@ -78,6 +83,12 @@ export const store = {
     } catch {
       ok = false; // 存不下来就只留在内存里，这一次照常玩
     }
+  },
+  // 改一项设置。先跟上另一页改过的，再写自己这一项
+  set(k, v) {
+    merge();
+    store.data.opts[k] = v;
+    store.save(true);
   },
   // 留两条解：p = 最短的一条（步数相同留最新的），a = 第一次解出来的那条，终曲要用。l = p 那一局的痕迹，印在海报上
   solve(id, path, log = null) {
